@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="330" height="76" viewBox="0 0 330 76" role="img" aria-labelledby="title desc">
+  <title id="title">clojure-native</title>
+  <desc id="desc">Marca tipográfica do compilador: parênteses sobre um quadrado verde-lima, ao lado do nome clojure-native.</desc>
+  <metadata>Reprodução em SVG da marca do cabeçalho de https://github.com/EwertonDCSilv/clojure-compiler/blob/f699f62de00cc205fbe92bf906cd591c5ff522fe/docs/index.html. Cores e símbolo preservados; fonte monoespaçada do sistema.</metadata>
+  <rect width="330" height="76" rx="16" fill="#0b1612"/>
+  <rect x="14" y="14" width="48" height="48" rx="14" fill="#b8f34b"/>
+  <text x="36" y="46" text-anchor="middle" font-family="Consolas, monospace" font-size="25" font-weight="500" letter-spacing="-4" fill="#0b1612">()</text>
+  <text x="78" y="46" font-family="Consolas, monospace" font-size="25" font-weight="500" letter-spacing="-.75" fill="#f4f1e8">clojure-native</text>
+</svg>

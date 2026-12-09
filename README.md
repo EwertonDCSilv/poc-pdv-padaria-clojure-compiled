@@ -1,5 +1,7 @@
 # poc-pdv-padaria-clojure-compiled
 
+**Clojure nativo na aplicação. Bibliotecas JVM nas integrações. React no navegador.**
+
 Prova de conceito de um painel de gestão para uma padaria, com backend em
 Clojure compilado para código nativo e interface estática em React. Inclui
 cadastro de produtos, controle de estoque, usuários com papéis e pedidos do
@@ -9,7 +11,11 @@ A proposta é combinar **código de aplicação nativo com bibliotecas prontas d
 ecossistema JVM**: aproveitar JDBC, Kafka, Jackson e as APIs do Java, mantendo
 a possibilidade de otimizar a parte da aplicação compilada para nativo.
 
-O compilador usado é o `clojure-native`, do projeto **clojure-compiler**:
+Construído com o `clojure-native`, do projeto **clojure-compiler**:
+
+<a href="https://ewertondcsilv.github.io/clojure-compiler/">
+  <img src="docs/assets/clojure-native.svg" alt="clojure-native — compilador utilizado nesta POC" width="330" height="76">
+</a>
 
 - [Página do projeto clojure-compiler](https://ewertondcsilv.github.io/clojure-compiler/)
 - [Código-fonte e documentação do compilador](https://github.com/EwertonDCSilv/clojure-compiler)
@@ -17,11 +23,46 @@ O compilador usado é o `clojure-native`, do projeto **clojure-compiler**:
 Este repositório contém a aplicação da padaria. O compilador é uma ferramenta
 externa de build, fornecida pelo projeto acima.
 
+[Começar](#como-rodar) · [Arquitetura](#arquitetura-em-execução) ·
+[Pedidos e eventos](#fluxo-dos-pedidos) · [Testes](#testes) ·
+[Rotas](#rotas) · [Limitações](LIMITACOES.md)
+
+## O que a POC demonstra
+
+| Área | O que é possível fazer |
+|---|---|
+| Produtos | Cadastrar, editar, buscar e acompanhar preços e estoque |
+| Equipe | Autenticar usuários e separar permissões de administrador e atendente |
+| Pedidos | Simular a chegada de pedidos, filtrar por status e acompanhar as etapas até a entrega |
+| Eventos | Consumir Kafka em um worker separado, tratar duplicatas e enviar mensagens inválidas à DLQ |
+| Interface | Operar pelo React com dados reais do backend, preservando as views HTML como alternativa |
+
+O fluxo de iFood é uma **simulação local por eventos**, sem conexão com a API
+comercial do serviço. O projeto também registra os limites encontrados ao usar
+o compilador em uma aplicação com bibliotecas Java: [LIMITACOES.md](LIMITACOES.md).
+
 ## Código nativo e interoperabilidade com a JVM
 
 O código Clojure da aplicação é compilado antecipadamente (AOT) para
 executáveis nativos: servidor web, worker e simulador. O servidor HTTP e o
 runtime das operações nativas fazem parte desses executáveis.
+
+```mermaid
+flowchart LR
+    Clojure["Código Clojure<br/>src/padaria"] --> Compiler["clojure-native<br/>build --jvm-interop"]
+    Compiler --> Web["target/padaria<br/>Servidor web"]
+    Compiler --> Worker["target/padaria-worker<br/>Consumidor Kafka"]
+    Compiler --> Sim["target/ifood-sim<br/>Simulador de pedidos"]
+    React["React + CSS<br/>frontend/src"] --> Esbuild["esbuild"]
+    Esbuild --> Assets["frontend/dist<br/>JS e CSS estáticos"]
+    Assets -. "servidos em /assets/" .-> Web
+
+    classDef native fill:#e8f4ec,stroke:#175e48,color:#163e31
+    class Compiler,Web,Worker,Sim native
+```
+
+O compilador participa do **build**. Os executáveis gerados atendem HTTP ou
+processam eventos; cada processo que usa bibliotecas Java carrega sua própria JVM.
 
 Assim como Clojure na JVM permite usar bibliotecas Java existentes, esta POC
 reaproveita componentes prontos em vez de reimplementar drivers de banco,
@@ -50,10 +91,45 @@ Essas opções atuam na parte nativa. O desempenho das bibliotecas Java segue
 o funcionamento da JVM, e a ponte também tem um custo. Esta POC demonstra a
 integração; ganhos de desempenho precisam ser medidos para cada carga.
 
-O que o compilador não suportou, e como o projeto contornou cada caso, está
-em [LIMITACOES.md](LIMITACOES.md).
+## Arquitetura em execução
 
-## Peças
+O navegador acessa um único servidor. Ele entrega os arquivos estáticos do
+React e as respostas HTML ou JSON das rotas da aplicação. PostgreSQL e Kafka
+são serviços separados, executados pelo Docker Compose.
+
+```mermaid
+flowchart TB
+    Browser["Navegador<br/>React"]
+
+    subgraph WebProcess["Processo web"]
+        NativeWeb["HTTP, rotas e código Clojure<br/>Execução nativa"]
+        JvmWeb["Ponte JVM sob demanda<br/>JDBC, Kafka, Jackson e JCA"]
+        NativeWeb --> JvmWeb
+    end
+
+    subgraph WorkerProcess["Processo worker"]
+        NativeWorker["Laço de consumo e regras Clojure<br/>Execução nativa"]
+        JvmWorker["Ponte JVM sob demanda<br/>Kafka, JDBC, Jackson e BigDecimal"]
+        NativeWorker --> JvmWorker
+    end
+
+    Browser <-->|"HTTP · 127.0.0.1:8080<br/>HTML, JS, CSS e JSON"| NativeWeb
+    JvmWeb -->|JDBC| Postgres[(PostgreSQL)]
+    JvmWeb -->|"Publicação de pedidos e status"| Kafka["Kafka"]
+    Kafka -->|"Consumo de ifood.pedidos"| JvmWorker
+    JvmWorker -->|"JDBC · transações"| Postgres
+    JvmWorker -->|"Status e mensagens inválidas"| Kafka
+
+    classDef native fill:#e8f4ec,stroke:#175e48,color:#163e31
+    classDef java fill:#fff4de,stroke:#b7791f,color:#6b4d16
+    class NativeWeb,NativeWorker native
+    class JvmWeb,JvmWorker java
+```
+
+O worker fica fora do processo HTTP porque o servidor nativo é síncrono e
+single-thread. Isso permite consumir eventos enquanto o painel atende requisições.
+
+### Tecnologias utilizadas
 
 | Peça | Tecnologia |
 |---|---|
@@ -82,6 +158,8 @@ Java, pela ponte `build --jvm-interop`. Os jars estão listados com SHA-1 em
 
 ## Como rodar
 
+### 1. Preparar e iniciar o painel
+
 ```bash
 git clone https://github.com/EwertonDCSilv/poc-pdv-padaria-clojure-compiled.git
 cd poc-pdv-padaria-clojure-compiled
@@ -89,9 +167,35 @@ cd poc-pdv-padaria-clojure-compiled
 make deps        # baixa os jars para lib/ e confere o SHA-1
 make up          # PostgreSQL (127.0.0.1:5544) e Kafka (127.0.0.1:9094), mais os tópicos
 make run         # painel em http://127.0.0.1:8080
-make worker      # em outro terminal: consome os pedidos do iFood
-make sim N=5     # em outro terminal: publica 5 pedidos simulados
 ```
+
+Se o compilador estiver em outro local, substitua o último comando por
+`make CLJN=/caminho/clojure-native run`. Passe o mesmo `CLJN` aos outros
+comandos que compilam binários.
+
+### 2. Consumir os pedidos
+
+Em outro terminal, na raiz do projeto:
+
+```bash
+make worker
+```
+
+### 3. Simular e acompanhar
+
+Em um terceiro terminal:
+
+```bash
+make sim N=5
+```
+
+Abra **http://127.0.0.1:8080**. Na primeira execução, o servidor cria o
+administrador `admin@padaria.local` com a senha `padaria123`. Você pode definir
+`ADMIN_EMAIL` e `ADMIN_SENHA` antes da criação inicial para usar outras credenciais.
+
+Na tela **Pedidos iFood**, o botão **Simular pedido** também publica um evento.
+A listagem consulta o backend a cada cinco segundos enquanto está visível.
+O worker precisa estar ativo para gravar os pedidos recebidos.
 
 `make run` e `make build` também instalam as dependências do front e geram
 `frontend/dist/app.js` e `app.css`. Execute os comandos na raiz do projeto;
@@ -120,19 +224,21 @@ em `frontend/src/pages.jsx`. Não há um segundo servidor ou configuração de C
 Edite `frontend/src/app.jsx` e `frontend/src/app.css`. Durante o desenvolvimento,
 rode `make frontend-dev` junto com `make run` e atualize o navegador após editar.
 
-Na primeira execução, o web cria o administrador `admin@padaria.local`, com a
-senha `padaria123`. Para usar outras credenciais, defina `ADMIN_EMAIL` e
-`ADMIN_SENHA` antes de rodar.
-
-Para testar:
+## Testes
 
 ```bash
-npm --prefix frontend test  # transporte JSON do front (sem dependências de teste)
-make test             # verificações unitárias (usa a JVM; dispensa banco e Kafka)
-make smoke            # ponta a ponta: HTTP, JSON, login, papéis, Kafka, worker, banco
-make check            # os dois
-make interop-probes   # sondas dos limites da interop Java -> target/interop/relatorio.txt
+make test           # testes Clojure compilados + testes do transporte JSON do front
+make smoke          # HTTP, JSON, login, permissões, CRUD, Kafka, worker e banco
+make check          # test + smoke
+make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
 ```
+
+`make test` dispensa PostgreSQL e Kafka, mas usa o JDK nas chamadas Java.
+`make smoke` exige os serviços de `make up` e inicia seu próprio worker;
+pare um worker manual antes de rodá-lo, pois ambos usam o mesmo grupo consumidor.
+Para rodar só os testes do front: `npm --prefix frontend test`.
+
+## Configuração
 
 Variáveis de ambiente e valores padrão:
 
@@ -150,16 +256,30 @@ está em [LIMITACOES.md](LIMITACOES.md#7-locale).
 
 ## Fluxo dos pedidos
 
-```text
-iFood (simulado)                 worker                              web
-ifood-sim / POST /pedidos/simular
-      │ JSON PLACED
-      ▼
- ifood.pedidos ──poll──► valida (BigDecimal) ──► INSERT … ON CONFLICT DO NOTHING
-      │                     │ inválido                │ novo
-      │                     ▼                         ▼
-      │             ifood.pedidos.dlq      padaria.pedidos.status ◄── POST /pedidos/:id/status
-      └── commit dos offsets só depois do lote gravado (at-least-once)
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Simulador ou painel
+    participant K as Kafka
+    participant W as Worker nativo + JVM
+    participant DB as PostgreSQL
+
+    S->>K: PLACED em ifood.pedidos
+    K->>W: Lote de eventos via poll
+    W->>W: Validar JSON, itens e totais
+    alt Mensagem inválida
+        W->>K: Erros e mensagem original em ifood.pedidos.dlq
+    else Mensagem válida
+        W->>DB: Transação de pedido, itens e estoque
+        alt Pedido novo
+            DB-->>W: Identificador do pedido
+            W->>K: RECEBIDO em padaria.pedidos.status
+        else ifood_id já registrado
+            DB-->>W: Duplicata ignorada
+        end
+    end
+    Note over W,K: Confirmar offsets somente após<br/>o sucesso do lote inteiro
+    W->>K: Commit dos offsets
 ```
 
 - **Recebimento.** O worker é um processo separado, porque o servidor HTTP é
@@ -176,6 +296,25 @@ ifood-sim / POST /pedidos/simular
   status anterior (controle otimista); um clique concorrente vira "conflito".
   Cada mudança publica `{"orderId","status","at"}` em
   `padaria.pedidos.status`.
+
+### Estados de um pedido
+
+```mermaid
+stateDiagram-v2
+    [*] --> RECEBIDO: Pedido gravado
+    RECEBIDO --> CONFIRMADO: Confirmar
+    CONFIRMADO --> DESPACHADO: Despachar
+    DESPACHADO --> ENTREGUE: Entregar
+    RECEBIDO --> CANCELADO: Cancelar e devolver estoque
+    CONFIRMADO --> CANCELADO: Cancelar e devolver estoque
+    ENTREGUE --> [*]
+    CANCELADO --> [*]
+```
+
+Uma falha de banco ou de publicação pelo worker interrompe o processamento
+sem confirmar o lote. No reprocessamento, a chave única evita uma segunda
+gravação do mesmo pedido. A entrega de eventos de status tem limitações
+próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplicação-escopo-não-do-compilador).
 
 ## Usuários e acesso
 
@@ -203,7 +342,8 @@ ifood-sim / POST /pedidos/simular
 | GET/POST | `/login` | público | formulário e autenticação |
 | POST | `/logout` | público | encerra a sessão |
 | GET | `/produtos?q=` | logado | lista com busca |
-| GET/POST | `/produtos/novo`, `/produtos` | logado | criação (422 com erros) |
+| GET | `/produtos/novo` | logado | formulário de criação |
+| POST | `/produtos` | logado | criação (422 com erros) |
 | GET | `/produtos/:id`, `/produtos/:id/editar` | logado | detalhe e edição |
 | POST | `/produtos/:id` | logado | atualiza |
 | POST | `/produtos/:id/excluir` | admin | exclui |
@@ -211,7 +351,9 @@ ifood-sim / POST /pedidos/simular
 | POST | `/pedidos/simular` | logado | publica um pedido de teste no Kafka |
 | GET | `/pedidos/:id` | logado | detalhe com itens e ações |
 | POST | `/pedidos/:id/status` | logado | `acao=confirmar\|despachar\|entregar\|cancelar&de=STATUS` |
-| GET/POST | `/usuarios`, `/usuarios/novo` | admin | lista e criação |
+| GET | `/usuarios` | admin | lista de usuários |
+| GET | `/usuarios/novo` | admin | formulário de criação |
+| POST | `/usuarios` | admin | criação (422 com erros) |
 | POST | `/usuarios/:id/excluir` | admin | exclui (não permite excluir a si mesmo) |
 
 Exemplo com `curl`:
@@ -256,4 +398,12 @@ test/padaria/              testes por área e verificador mínimo (sem clojure.t
 interop/                   sondas dos limites da interop Java
 scripts/                   deps.sh, smoke.sh, interop-probes.sh
 db/init.sql                esquema e dados iniciais
+docs/assets/               marca do compilador e referência da sua origem
 ```
+
+`target/`, `lib/`, `frontend/dist/` e `node_modules/` são gerados localmente e
+ficam fora do Git. Código, esquema SQL, `deps.txt` e `package-lock.json` são
+versionados para permitir reconstruir o projeto.
+
+A marca do compilador acima reproduz o cabeçalho da página oficial; sua origem
+está registrada em [docs/assets/README.md](docs/assets/README.md).
