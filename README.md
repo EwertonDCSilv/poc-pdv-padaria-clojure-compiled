@@ -23,7 +23,7 @@ Construído com o `clojure-native`, do projeto **clojure-compiler**:
 Este repositório contém a aplicação da padaria. O compilador é uma ferramenta
 externa de build, fornecida pelo projeto acima.
 
-[Começar](#como-rodar) · [Arquitetura](#arquitetura-em-execução) ·
+[Telas](#telas-do-sistema) · [Começar](#como-rodar) · [Arquitetura](#arquitetura-em-execução) ·
 [Pedidos e eventos](#fluxo-dos-pedidos) · [Testes](#testes) ·
 [Rotas](#rotas) · [Limitações](LIMITACOES.md)
 
@@ -40,6 +40,58 @@ externa de build, fornecida pelo projeto acima.
 O fluxo de iFood é uma **simulação local por eventos**, sem conexão com a API
 comercial do serviço. O projeto também registra os limites encontrados ao usar
 o compilador em uma aplicação com bibliotecas Java: [LIMITACOES.md](LIMITACOES.md).
+
+## Telas do sistema
+
+Capturas reais do sistema em execução local, com produtos e pedidos de
+demonstração. As telas desktop foram capturadas em uma janela de 1440 × 1000;
+a versão mobile, em 390 × 844. Clique nas imagens para abrir em tamanho maior.
+
+### Produtos e estoque
+
+Catálogo com busca, preços, saldo de estoque e ações de cadastro, edição e exclusão.
+
+![Catálogo de produtos da padaria, com resumo de estoque e tabela de preços](docs/screenshots/produtos.png)
+
+<details>
+<summary>Login</summary>
+
+Tela de acesso à conta da padaria.
+
+![Tela de login com campos de e-mail e senha](docs/screenshots/login.png)
+
+</details>
+
+<details>
+<summary>Pedidos recebidos pelo Kafka</summary>
+
+Listagem filtrada por pedidos recebidos, com cliente, total, status e horário.
+
+![Pedidos iFood de demonstração recebidos pelo worker, filtrados pelo status RECEBIDO](docs/screenshots/pedidos.png)
+
+</details>
+
+<details>
+<summary>Detalhe de um pedido</summary>
+
+Itens, quantidades, preços, taxa de entrega e ações disponíveis para um pedido confirmado.
+
+![Detalhe de um pedido confirmado, com itens, total e ações de despacho e cancelamento](docs/screenshots/pedido-detalhe.png)
+
+</details>
+
+<details>
+<summary>Visualização no celular</summary>
+
+Cards de estoque e catálogo adaptados à tela pequena, com rolagem horizontal na tabela.
+
+<a href="docs/screenshots/produtos-mobile.png">
+  <img src="docs/screenshots/produtos-mobile.png" alt="Catálogo de produtos na versão mobile, com cards de estoque e menu recolhido" width="320">
+</a>
+
+</details>
+
+Os arquivos originais estão em [`docs/screenshots/`](docs/screenshots/).
 
 ## Código nativo e interoperabilidade com a JVM
 
