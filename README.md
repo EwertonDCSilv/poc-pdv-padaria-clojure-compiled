@@ -1,4 +1,4 @@
-# poc-pdv-padaria-clojure-compiled
+# Poc: Pdv para padaria com Clojure compilado para nativo
 
 **Clojure nativo na aplicação. Bibliotecas JVM nas integrações. React no navegador.**
 
