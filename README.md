@@ -1,9 +1,54 @@
-# randon-cljn — padaria compilada para binário nativo
+# poc-pdv-padaria-clojure-compiled
 
-Painel de padaria escrito em Clojure e compilado para binários nativos pelo
-[clojure-native](../clojure-compiled). Tem CRUD de produtos, controle de
-usuários com papéis e pedidos do iFood recebidos por eventos Kafka. O
-compilador é usado só como ferramenta: este projeto não altera nada nele.
+Prova de conceito de um painel de gestão para uma padaria, com backend em
+Clojure compilado para código nativo e interface estática em React. Inclui
+cadastro de produtos, controle de estoque, usuários com papéis e pedidos do
+iFood simulados, recebidos por eventos Kafka.
+
+A proposta é combinar **código de aplicação nativo com bibliotecas prontas do
+ecossistema JVM**: aproveitar JDBC, Kafka, Jackson e as APIs do Java, mantendo
+a possibilidade de otimizar a parte da aplicação compilada para nativo.
+
+O compilador usado é o `clojure-native`, do projeto **clojure-compiler**:
+
+- [Página do projeto clojure-compiler](https://ewertondcsilv.github.io/clojure-compiler/)
+- [Código-fonte e documentação do compilador](https://github.com/EwertonDCSilv/clojure-compiler)
+
+Este repositório contém a aplicação da padaria. O compilador é uma ferramenta
+externa de build, fornecida pelo projeto acima.
+
+## Código nativo e interoperabilidade com a JVM
+
+O código Clojure da aplicação é compilado antecipadamente (AOT) para
+executáveis nativos: servidor web, worker e simulador. O servidor HTTP e o
+runtime das operações nativas fazem parte desses executáveis.
+
+Assim como Clojure na JVM permite usar bibliotecas Java existentes, esta POC
+reaproveita componentes prontos em vez de reimplementar drivers de banco,
+clientes Kafka, JSON ou criptografia. Aqui, as chamadas Java atravessam a
+ponte `--jvm-interop`: o binário carrega uma JVM no próprio processo, sob
+demanda, para executar essas bibliotecas.
+
+| Executado nativamente | Executado na JVM pela ponte |
+|---|---|
+| Código Clojure compilado da aplicação e servidor HTTP | Driver PostgreSQL/JDBC e clientes Kafka |
+| Operações e estruturas de dados suportadas pelo runtime nativo | Jackson, APIs criptográficas da JCA, `BigDecimal` e `java.time` |
+
+**Nesta POC, o JDK continua necessário em execução**, porque a aplicação usa
+essas bibliotecas Java. A compilação nativa do código Clojure não transforma
+os jars em código nativo nem elimina essa dependência.
+
+### Possibilidade de otimização nativa
+
+Essa separação permite trabalhar no código compilado para nativo e avaliar
+suas otimizações, mantendo as integrações já disponíveis na JVM. O compilador
+oferece `--opt-level none`, `speed` e `speed-and-size`; o build deste projeto
+usa o padrão `none`. Os modos otimizados são opt-in, conforme a
+[documentação da master do compilador](https://github.com/EwertonDCSilv/clojure-compiler/blob/master/docs/usage.md#comandos).
+
+Essas opções atuam na parte nativa. O desempenho das bibliotecas Java segue
+o funcionamento da JVM, e a ponte também tem um custo. Esta POC demonstra a
+integração; ganhos de desempenho precisam ser medidos para cada carga.
 
 O que o compilador não suportou, e como o projeto contornou cada caso, está
 em [LIMITACOES.md](LIMITACOES.md).
@@ -26,9 +71,11 @@ Java, pela ponte `build --jvm-interop`. Os jars estão listados com SHA-1 em
 
 ## Requisitos
 
-- O compilador já construído em
-  `~/github/clojure-compiled/target/release/clojure-native`. Para usar outro
-  caminho, rode `make CLJN=/caminho/clojure-native`.
+- O binário `clojure-native`, com suporte a `--jvm-interop`, obtido conforme
+  a [documentação do compilador](https://github.com/EwertonDCSilv/clojure-compiler/blob/master/docs/usage.md).
+  Informe seu caminho com `make CLJN=/caminho/clojure-native run` e nos demais
+  alvos que compilam. O caminho padrão do Makefile é
+  `~/github/clojure-compiled/target/release/clojure-native`.
 - JDK 21. É necessário no build e, via `JAVA_HOME`, também na execução.
 - Docker com Compose v2, `curl` e `make`.
 - Node.js 20+ e npm para compilar o front.
@@ -36,6 +83,9 @@ Java, pela ponte `build --jvm-interop`. Os jars estão listados com SHA-1 em
 ## Como rodar
 
 ```bash
+git clone https://github.com/EwertonDCSilv/poc-pdv-padaria-clojure-compiled.git
+cd poc-pdv-padaria-clojure-compiled
+
 make deps        # baixa os jars para lib/ e confere o SHA-1
 make up          # PostgreSQL (127.0.0.1:5544) e Kafka (127.0.0.1:9094), mais os tópicos
 make run         # painel em http://127.0.0.1:8080
