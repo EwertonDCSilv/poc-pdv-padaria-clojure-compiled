@@ -1,0 +1,7 @@
+;; Primitivas do runtime do clojure-native que não existem no Clojure/JVM.
+{:linters {:unresolved-symbol {:exclude [http-server-open
+                                         http-server-accept
+                                         http-server-respond
+                                         http-server-port
+                                         http-server-close
+                                         http-server-stop]}}}

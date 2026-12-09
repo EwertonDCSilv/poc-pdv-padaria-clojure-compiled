@@ -1,0 +1,8 @@
+/target/
+/lib/
+*.tmp
+.cpcache/
+.lsp/.cache/
+.clj-kondo/.cache/
+/frontend/node_modules/
+/frontend/dist/

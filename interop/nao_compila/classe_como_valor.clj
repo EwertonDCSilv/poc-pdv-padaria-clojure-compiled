@@ -1,0 +1,6 @@
+;; Classes Java como valores de primeira classe (argumento de método).
+(ns nao-compila.classe-como-valor
+  (:import (java.math RoundingMode)))
+(println java.util.Date)
+(println (Enum/valueOf RoundingMode "HALF_UP"))
+(println (.readValue (com.fasterxml.jackson.databind.ObjectMapper.) "{}" java.util.Map))

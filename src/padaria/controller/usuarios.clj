@@ -1,0 +1,84 @@
+;; padaria.controller.usuarios — login/logout e administração de usuários.
+(ns padaria.controller.usuarios
+  (:require [clojure.string :as str]
+            [padaria.controller.produtos :refer [id-param]]
+            [padaria.db.postgres :as pg]
+            [padaria.http.response :as resp]
+            [padaria.model.usuario :as usuario]
+            [padaria.repository.usuarios :as repo]
+            [padaria.view.usuarios :as view]))
+
+(def cookie-sessao "padaria_sessao")
+(def ^:private duracao-sessao (* 8 60 60))
+
+(defn- pagina-login [req status dados]
+  (resp/pagina req status "login" dados #(view/login dados)))
+
+(defn- formulario [req status dados]
+  (resp/pagina req status "usuario-form" (assoc dados :papeis usuario/papeis)
+               #(view/formulario (assoc dados :usuario (:usuario req)))))
+
+(defn- destino-seguro
+  "Só aceita caminhos locais (\"/...\" e não \"//...\") para evitar open redirect."
+  [proximo]
+  (if (and (str/starts-with? (str proximo) "/") (not (str/starts-with? (str proximo) "//")))
+    proximo
+    "/produtos"))
+
+(defn login-form
+  "GET /login"
+  [req]
+  (pagina-login req 200 {:proximo (get-in req [:query :proximo] "/produtos")}))
+
+(defn login
+  "POST /login — confere a senha (PBKDF2) e abre a sessão por cookie."
+  [req]
+  (let [{:keys [email senha proximo]} (:form req)
+        u (repo/autenticar (:db req) (str email) (str senha))]
+    (if u
+      (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
+                       cookie-sessao (repo/abrir-sessao! (:db req) (:id u)) duracao-sessao)
+      (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."}))))
+
+(defn logout
+  "POST /logout"
+  [req]
+  (repo/fechar-sessao! (:db req) (get-in req [:cookies cookie-sessao]))
+  (resp/apagar-cookie (resp/redirecionar "/login") cookie-sessao))
+
+(defn index
+  "GET /usuarios (admin)"
+  [req]
+  (let [dados {:usuarios (repo/listar (:db req)) :msg (get-in req [:query :msg])}]
+    (resp/pagina req 200 "usuarios" (assoc dados :mensagem (get view/mensagens (:msg dados))) #(view/lista (assoc dados :usuario (:usuario req))))))
+
+(defn novo
+  "GET /usuarios/novo (admin)"
+  [req]
+  (formulario req 200 {:campos {:papel "atendente"} :erros {}}))
+
+(defn criar
+  "POST /usuarios (admin) — e-mail duplicado vira erro de campo (SQLSTATE 23505)."
+  [req]
+  (let [r (usuario/validar (:form req))
+        form-erro (fn [erros campos]
+                    (formulario req 422 {:campos (dissoc campos :senha) :erros erros}))]
+    (if-let [u (:usuario r)]
+      (try
+        (repo/criar! (:db req) u)
+        (resp/redirecionar "/usuarios?msg=criado")
+        (catch Exception e
+          (if (pg/violacao-unicidade? e)
+            (form-erro {:email "Já existe um usuário com este e-mail."} (dissoc u :senha))
+            (throw e))))
+      (form-erro (:erros r) (:campos r)))))
+
+(defn excluir
+  "POST /usuarios/:id/excluir (admin) — não permite excluir a si mesmo."
+  [req]
+  (let [id (id-param req)]
+    (cond
+      (nil? id) (resp/redirecionar "/usuarios")
+      (= id (:id (:usuario req))) (resp/redirecionar "/usuarios?msg=proprio")
+      :else (do (repo/excluir! (:db req) id)
+                (resp/redirecionar "/usuarios?msg=excluido")))))

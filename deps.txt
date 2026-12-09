@@ -1,0 +1,11 @@
+# Jars Java usados pela ponte --jvm-interop (Maven Central), com SHA-1 fixado.
+# Formato: caminho-maven-sem-extensao sha1
+# O compilador ainda não resolve dependências Maven (#440/#441): a lista é
+# manual, inclusive as transitivas necessárias em tempo de execução.
+org/postgresql/postgresql/42.7.4/postgresql-42.7.4 264310fd7b2cd76738787dc0b9f7ea2e3b11adc1
+org/apache/kafka/kafka-clients/3.9.0/kafka-clients-3.9.0 e87443101adb03975297788cf7f2b5387c3cfe2d
+org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36 6c62681a2f655b49963a5983b8b0950a6120ae14
+org/slf4j/slf4j-nop/1.7.36/slf4j-nop-1.7.36 a3c1eb685d59414527faa93623acae311c184032
+com/fasterxml/jackson/core/jackson-databind/2.18.2/jackson-databind-2.18.2 deef8697b92141fb6caf7aa86966cff4eec9b04f
+com/fasterxml/jackson/core/jackson-core/2.18.2/jackson-core-2.18.2 fb64ccac5c27dca8819418eb4e443a9f496d9ee7
+com/fasterxml/jackson/core/jackson-annotations/2.18.2/jackson-annotations-2.18.2 985d77751ebc7fce5db115a986bc9aa82f973f4a

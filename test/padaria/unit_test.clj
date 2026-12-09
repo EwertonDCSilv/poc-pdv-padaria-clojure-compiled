@@ -1,0 +1,19 @@
+;; padaria.unit-test — executa os testes das partes sem banco nem Kafka.
+;;
+;; Formatação, JSON, BigDecimal e PBKDF2 usam a JVM pela ponte --jvm-interop.
+;; Sem System/exit nativo, falhas viram uma exceção não capturada (código 1).
+(ns padaria.unit-test
+  (:require [padaria.http-test :as http-test]
+            [padaria.pedidos-test :as pedidos-test]
+            [padaria.produtos-test :as produtos-test]
+            [padaria.teste :refer [concluir]]
+            [padaria.usuarios-test :as usuarios-test]))
+
+(http-test/testar)
+(produtos-test/testar)
+(usuarios-test/testar)
+(pedidos-test/testar)
+
+(let [falhas (concluir)]
+  (when (pos? falhas)
+    (throw (ex-info "testes unitários falharam" {:falhas falhas}))))

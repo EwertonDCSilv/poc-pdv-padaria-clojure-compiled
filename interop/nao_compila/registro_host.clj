@@ -1,0 +1,15 @@
+;; Classes do registro nativo (ADR-0021) nunca vão para a JVM, mesmo com
+;; --jvm-interop: membros fora do registro são erro de compilação E0141.
+(ns nao-compila.registro-host)
+(println (String/join "," ["a" "b"]))
+(println (String/format "%.2f" (object-array [4.5])))
+(println (System/currentTimeMillis))
+(println (System/nanoTime))
+(println (Thread/sleep 10))
+(println (Thread. (fn [] 1)))
+(println Integer/MAX_VALUE)
+(println Long/MAX_VALUE)
+(println (Math/round 2.5))
+(println (Math/floorMod -7 3))
+(println (Class/forName "java.util.Date"))
+(System/exit 2)
