@@ -6,6 +6,14 @@ construção deste projeto. Todos os casos foram observados em binários
 compilados. A seção 10 trata de outra coisa: decisões de escopo da própria
 aplicação.
 
+As sondas do núcleo da seção 6 foram repetidas em 09/12/2026 com um binário
+compilado de branches do leitor que ainda não estão no master. A única
+diferença foi a leitura de literais hexadecimais.
+
+As limitações da ponte estão detalhadas no épico
+[#593](https://github.com/EwertonDCSilv/clojure-compiler/issues/593) do compilador e nas suas sub-issues (#594 a #609). As
+lacunas do núcleo apontam para as issues de compatibilidade correspondentes.
+
 As sondas de `interop/` reproduzem os casos da ponte Java. Rode
 `make interop-probes`; o relatório fica em `target/interop/relatorio.txt`. Na
 execução de 09/12/2026, o resultado foi:
@@ -30,6 +38,10 @@ Várias decisões do projeto existem por causa das limitações abaixo:
 | O adaptador JDBC converte cada linha em mapa com `long`/string, e nenhum handle sai dele | Handles Java são opacos para o core e alguns usos derrubam o processo (seções 2 e 3) |
 | O JSON é lido com o parser streaming do Jackson e escrito com `JsonNodeFactory` | `writeValueAsString` não aceita dados nativos e iterar `fieldNames()` falha (seção 2) |
 | Dinheiro circula como string decimal e só é calculado com métodos de `BigDecimal` | `+` com `BigDecimal` é fatal e `bigdec` não existe (seções 3 e 4) |
+| Eventos de status, vendas e encomendas e todos os e-mails passam por uma outbox no PostgreSQL, entregue pelo binário `padaria-tarefas` | Sem threads, enviar durante a requisição prenderia o servidor single-thread pelo timeout do Kafka ou do SMTP (seções 4 e 9) |
+| O CRC16 do PIX é calculado com `quot`/`mod`, e as constantes são decimais | Não há operações de bits, e o master não lê literais hexadecimais (seção 6) |
+| O QR Code é lido célula a célula com `BitMatrix.get` e vira um caminho SVG | Arrays e coleções Java não atravessam a ponte (seção 2) |
+| Os métodos dos multimétodos recebem parâmetros simples e desestruturam num `let` | `defmethod` com parâmetros desestruturados não compila (seção 4) |
 
 ## 2. Ponte JVM: valores que cruzam a fronteira
 
@@ -57,16 +69,24 @@ Funcionou sem contorno:
 
 - **JDBC:** `PreparedStatement`, `ResultSet` e metadados, transação com
   `setAutoCommit`/`commit`/`rollback`, `getGeneratedKeys`, `getSQLState`
-  (23505), `setObject` com `nil` e `with-open`.
+  (23505), `setObject` com `nil` e `with-open`. `createStatement` + `execute`
+  roda os scripts DDL de várias instruções das migrações.
 - **Kafka:** `KafkaProducer`/`KafkaConsumer`, `send` + `Future.get` com
   `TimeUnit`, `poll` com `Duration`, `commitSync` e `with-open`.
 - **Jackson:** `readTree`, `path`/`get`, `asText`, `decimalValue`, `elements`,
   `ObjectNode.put` com cada sobrecarga, `putArray`, captura de
   `JsonProcessingException`.
-- **Números e tempo:** `BigDecimal` (`add`, `multiply`, `setScale` com
-  `RoundingMode`, `compareTo`, `ZERO`), `NumberFormat` pt-BR e `java.time`
-  (`Instant`, `ZonedDateTime`, `DateTimeFormatter`, `ChronoUnit`,
-  `Duration`).
+- **Números e tempo:** `BigDecimal` (`add`, `multiply`, `divide` e `setScale`
+  com `RoundingMode`, `compareTo`, `ZERO`), `NumberFormat` pt-BR e `java.time`
+  (`Instant`, `ZonedDateTime`, `LocalDate/parse`, `DateTimeFormatter`,
+  `ChronoUnit`, `Duration`).
+- **QR Code (zxing 3.5):** `QRCodeWriter.encode` com `BarcodeFormat/QR_CODE`,
+  `BitMatrix.getWidth` e `BitMatrix.get`.
+- **E-mail (Jakarta Mail com Eclipse Angus):** `Session/getInstance` com
+  `Properties`, `MimeMessage`, `Transport/send` e a classe aninhada
+  `Message$RecipientType/TO`, tanto por `:import` quanto pelo nome
+  qualificado. O `InternetAddress[]` de `InternetAddress/parse` volta ao Java
+  como handle sem problema.
 - **Outros:** `UUID`, constantes de enum, `ThreadLocalRandom`,
   `SecureRandom`, PBKDF2 com handles (cerca de 80 ms para 120 mil iterações),
   `MessageDigest/isEqual`.
@@ -107,6 +127,12 @@ de aritmética do core. Os laços usam `.iterator`, e as contas usam métodos de
 - Campos públicos não funcionam: `(.-x ponto)` e `(.x ponto)` dão `No
   matching method -x`. `set!` não existe.
 - `bean`, `memfn`, `into-array`, `bigdec`, `hash` e `cast` não existem.
+- `defmethod` com parâmetros desestruturados, como `[{:keys [total]} recebido]`
+  ou `[[_ v]]`, não compila. A mensagem engana: E0101 `função não resolvida:
+  defmethod`. Com parâmetros simples funciona, e o projeto desestrutura num
+  `let` (`padaria.model.venda/liquidar`). Issue [#421](https://github.com/EwertonDCSilv/clojure-compiler/issues/421).
+- Funcionam: `defmulti`/`defmethod` com despacho por string e `:default`,
+  `defprotocol` com `defrecord`, `delay`, `memoize` e `atom`.
 
 ## 5. Classes do registro nativo
 
@@ -116,7 +142,8 @@ registro dá erro de compilação:
 
 - E0141 (`membro do host não suportado`): `String/join`, `String/format`,
   `System/currentTimeMillis`, `System/nanoTime`, `System/exit`,
-  `Thread/sleep`, `Thread.`, `Math/round`, `Math/floorMod` e `Class/forName`.
+  `Thread/sleep`, `Thread.`, `Math/round`, `Math/floorMod`, `Class/forName`,
+  `Long/toHexString` e `Integer/toHexString`.
 - E0100 (`referência qualificada não resolvida`): `Integer/MAX_VALUE` e
   `Long/MAX_VALUE`.
 
@@ -129,17 +156,34 @@ Contornos usados:
 - `Instant/now` no lugar de `System/currentTimeMillis`;
 - `ThreadLocalRandom` para sorteios;
 - `(throw (ex-info …))` não capturado no lugar de `System/exit`, o que dá
-  código de saída 1.
+  código de saída 1;
+- `TimeUnit/SECONDS` + `.sleep` no lugar de `Thread/sleep`.
+
+Issues: [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605) (membros fora do registro sob `--jvm-interop`) e
+[#606](https://github.com/EwertonDCSilv/clojure-compiler/issues/606) (`System`, `Thread` e limites de `Long`/`Integer`).
 
 ## 6. clojure.core no binário nativo
 
 | Caso | Observado | Contorno |
 |---|---|---|
-| `(set coll)` | Se comporta como `hash-set`: `(set [1 2 2])` devolve `#{[1 2 2]}` | `(into #{} coll)` |
+| `(set coll)` | Se comporta como `hash-set`: `(set [1 2 2])` devolve `#{[1 2 2]}`. Issue [#609](https://github.com/EwertonDCSilv/clojure-compiler/issues/609) | `(into #{} coll)` |
 | `shuffle` | Não existe (E0101) | Fisher-Yates com `ThreadLocalRandom` (`padaria.ifood/embaralhar`) |
 | `(apply println …)` | E0100: `primitiva variádica println como valor ainda não é compilável` | `(println (str/join " " partes))` |
 | `format "%.2f"` | `format: diretiva não suportada %.` | `BigDecimal.setScale` e `NumberFormat` |
 | `clojure.test` | Não suportado | Verificador mínimo em `test/padaria/teste.clj` |
+| Operações de bits (`bit-and`, `bit-xor`, `bit-shift-left`) | Não existem (E0101). Issue [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) | XOR aritmético com `quot`/`mod` (`padaria.pix/xor`) |
+| `rem` | Não existe (E0101). Issue [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) | `mod` e `quot`, com operandos não negativos |
+| Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. O binário das branches do leitor já aceita (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)) | Constantes decimais, com o valor hexadecimal em comentário |
+| Transdutores | `transduce` e `sequence` não existem (E0101). `(into [] (map inc) xs)` dá E0103 `aridade errada ao chamar into: recebeu 3`. Issue [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) | `(into #{} (map f xs))`, `mapv` e `reduce` |
+| `parse-long`, `parse-double` | Não existem (E0101). Issue [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) | `Long/parseLong` dentro de `try` |
+| `frequencies`, `update-vals`, `update-keys`, `not-empty`, `partition-all`, `iterate`, `cycle`, `keep-indexed`, `max-key`, `tree-seq`, `trampoline`, `run!`, `rand-nth`, `random-uuid`, `abs` | Não existem (E0101). Issues [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547) e [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554) | `reduce`, `group-by`, `loop`/`recur`, `doseq` e `(when (seq x) x)` |
+| `str/upper-case`, `str/lower-case` e `.toUpperCase` | Só convertem ASCII: `"pão de queijo"` vira `"PãO DE QUEIJO"`. Issue [#558](https://github.com/EwertonDCSilv/clojure-compiler/issues/558) | O payload do PIX remove os acentos antes de converter (`padaria.pix/ascii`) |
+
+Funcionaram sem contorno: `group-by`, `reduce-kv`, `juxt`, `cond->`, `keep`,
+`merge-with`, `zipmap`, `partition-by`, `sort-by`, `distinct`, `mapcat`,
+`map-indexed`, `split-with`, `some-fn`, `every-pred`, `fnil`, `reduced`,
+`volatile!`, `letfn`, `condp`, `case`, `for` com `:when`, `sorted-map`,
+`re-seq`, `str/replace` com função e `format` com `%s` e `%05d`.
 
 ## 7. Locale
 
@@ -184,6 +228,8 @@ qualquer forma: dinheiro circula como string decimal.
   a 64 KiB.
 - Os headers da resposta são um mapa com chaves keyword, então só cabe um
   `Set-Cookie` por resposta.
+- Não há streaming nem SSE: cada resposta sai inteira. A lista de pedidos e o
+  painel consultam o backend a cada 5 s e 30 s, respectivamente.
 - Depois de 30 s ocioso, o `accept` lança `{:kind :accept-timeout}`. O laço
   em `padaria.http.server` trata isso e volta a esperar.
 - SIGINT/SIGTERM fazem o `accept` devolver `nil`, e o servidor fecha o banco
@@ -199,24 +245,44 @@ qualquer forma: dinheiro circula como string decimal.
   iFood, mas não é o contrato oficial. Não há integração com a API real (OAuth,
   polling ou webhook); o simulador e o botão "Simular pedido" publicam
   diretamente em `ifood.pedidos`.
-- **Sem outbox transacional.** A mudança de status é gravada no banco e o
-  evento é publicado depois. Com o Kafka fora do ar, o evento se perde e a
-  tela avisa (`status-sem-kafka`).
+- **Outbox com entrega at-least-once.** Eventos e e-mails são gravados na
+  mesma transação da mudança e entregues pelo `padaria-tarefas`, com novas
+  tentativas a cada 2^n s (no máximo 5 min). Se o processo cair entre o envio
+  e a marcação, a mensagem sai de novo. Só o botão "Simular pedido" publica
+  direto no Kafka; com o Kafka fora do ar, a tela avisa (`sem-kafka`).
 - **Entrega at-least-once.** O commit dos offsets acontece depois do lote.
   Duplicatas são descartadas por `ifood_id UNIQUE` com `ON CONFLICT DO
   NOTHING`, o que também consome valores da sequência: os ids dos pedidos
   podem pular números.
 - **Um worker por vez.** `make worker` e `make smoke` usam o mesmo consumer
   group (`padaria-worker`); se rodarem juntos, um rouba partições do outro.
-- **Estoque.** A baixa usa `GREATEST(estoque - qtd, 0)`: um pedido acima do
-  estoque é aceito e zera o produto. Itens com `externalCode` desconhecido
-  são gravados sem baixa.
+- **Estoque.** Toda mudança passa pelo livro `movimentos_estoque`. Venda no
+  caixa e perda acima do saldo são recusadas (422). Já o pedido do iFood é
+  aceito mesmo acima do estoque e zera o produto. Itens com `externalCode`
+  desconhecido são gravados sem baixa.
+- **Fiscal.** O cupom do caixa não é documento fiscal: não há NFC-e, SAT nem
+  integração com a SEFAZ.
+- **Pagamentos.** O BR Code do PIX é estático, gerado a partir de
+  `PIX_CHAVE`. Não há PSP, cobrança dinâmica nem webhook: o operador confirma
+  o recebimento na tela da venda. Débito e crédito são registrados como pagos,
+  sem integração com a maquininha (TEF).
+- **Caixa.** Só um caixa fica aberto por vez, para a loja inteira (índice
+  único parcial). Não há vários terminais nem caixa por operador.
+- **E-mail.** O SMTP de desenvolvimento (Mailpit) não usa autenticação nem
+  TLS, e os e-mails são texto puro.
+- **Tarefas diárias.** O alerta de estoque e o resumo do dia rodam uma vez,
+  no primeiro ciclo a partir da hora configurada. Se o `padaria-tarefas`
+  ficar parado o dia inteiro, a tarefa daquele dia não é recuperada depois.
+  O lembrete sai para retiradas nas próximas 24 h.
+- **Fuso.** Relatórios, agenda e horários usam o fuso fixo
+  `America/Sao_Paulo`.
 - **Segurança.**
   - CSRF é mitigado apenas por `SameSite=Lax`, sem token anti-CSRF.
   - Não há limite de tentativas de login.
   - O cookie não tem `Secure`, porque o serviço é HTTP local.
   - Sessões expiradas só são apagadas no próximo login.
-  - Não há troca de senha nem edição de usuário.
+  - A troca de senha fica em `/conta`. Não há edição de usuário pelo admin
+    nem recuperação de senha por e-mail.
   - O admin inicial usa `ADMIN_EMAIL`/`ADMIN_SENHA` (padrão
     `admin@padaria.local` / `padaria123`). Defina outra senha antes da
     primeira execução.

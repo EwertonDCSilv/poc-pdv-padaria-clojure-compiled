@@ -5,7 +5,10 @@
 ;; HTML só enviam GET/POST; atualização, exclusão e logout usam POST. O cookie
 ;; SameSite=Lax é a defesa contra CSRF (não há token anti-CSRF).
 (ns padaria.routes
-  (:require [padaria.controller.pedidos :as pedidos]
+  (:require [padaria.controller.caixa :as caixa]
+            [padaria.controller.encomendas :as encomendas]
+            [padaria.controller.gestao :as gestao]
+            [padaria.controller.pedidos :as pedidos]
             [padaria.controller.produtos :as produtos]
             [padaria.controller.usuarios :as usuarios]
             [padaria.db.postgres :as pg]
@@ -18,7 +21,7 @@
             [padaria.view.produtos :as view])
   (:import (java.net URLEncoder)))
 
-(defn- raiz [_req] (resp/redirecionar "/produtos"))
+(defn- raiz [_req] (resp/redirecionar "/painel"))
 
 (defn- saude
   "GET /health — 200 quando o banco responde, 503 caso contrário."
@@ -36,6 +39,28 @@
    [:get ["login"] usuarios/login-form :publico]
    [:post ["login"] usuarios/login :publico]
    [:post ["logout"] usuarios/logout :publico]
+   [:get ["painel"] gestao/painel :logado]
+   [:get ["conta"] gestao/conta :logado]
+   [:post ["conta" "senha"] gestao/trocar-senha :logado]
+   [:get ["caixa"] caixa/index :logado]
+   [:post ["caixa" "abrir"] caixa/abrir :logado]
+   [:post ["caixa" "vendas"] caixa/vender :logado]
+   [:get ["caixa" "vendas" :id] caixa/mostrar-venda :logado]
+   [:post ["caixa" "vendas" :id "pix"] caixa/confirmar-pix :logado]
+   [:post ["caixa" "vendas" :id "cancelar"] caixa/cancelar :logado]
+   [:post ["caixa" "movimentos"] caixa/lancar :logado]
+   [:get ["caixa" "fechamento"] caixa/fechamento :logado]
+   [:post ["caixa" "fechar"] caixa/fechar :logado]
+   [:get ["caixa" :id] caixa/resumo :logado]
+   [:get ["encomendas"] encomendas/index :logado]
+   [:get ["encomendas" "nova"] encomendas/nova :logado]
+   [:post ["encomendas"] encomendas/criar :logado]
+   [:get ["encomendas" :id] encomendas/mostrar :logado]
+   [:post ["encomendas" :id "status"] encomendas/mudar-status :logado]
+   [:get ["relatorios"] gestao/relatorios :admin]
+   [:get ["relatorios" "vendas.csv"] gestao/vendas-csv :admin]
+   [:post ["relatorios" "resumo"] gestao/enviar-resumo :admin]
+   [:get ["auditoria"] gestao/auditoria :admin]
    [:get ["produtos"] produtos/index :logado]
    [:get ["produtos" "novo"] produtos/novo :logado]
    [:post ["produtos"] produtos/criar :logado]
@@ -43,6 +68,7 @@
    [:get ["produtos" :id "editar"] produtos/editar :logado]
    [:post ["produtos" :id] produtos/atualizar :logado]
    [:post ["produtos" :id "excluir"] produtos/excluir :admin]
+   [:post ["produtos" :id "estoque"] produtos/movimentar :logado]
    [:get ["pedidos"] pedidos/index :logado]
    [:post ["pedidos" "simular"] pedidos/simular :logado]
    [:get ["pedidos" :id] pedidos/mostrar :logado]
@@ -66,7 +92,7 @@
     :proibido (resp/pagina req 403 "proibido" {} #(view/proibido (:usuario req)))))
 
 (defn handler
-  "Handler HTTP da aplicação. `ctx`: {:db :eventos}."
+  "Handler HTTP da aplicação. `ctx`: {:db :eventos :config}."
   [ctx]
   (fn [req]
     (let [req (request/enriquecer (merge req ctx))

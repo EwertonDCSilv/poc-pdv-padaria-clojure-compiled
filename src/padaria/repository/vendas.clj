@@ -1,0 +1,72 @@
+;; padaria.repository.vendas — vendas de balcão (PDV) e seus itens.
+;;
+;; `registrar!` grava venda, itens e a baixa de estoque (referência
+;; "venda:<id>"); chame-o dentro de pg/transacao junto com a outbox e a
+;; auditoria, para que tudo aconteça ou nada aconteça.
+(ns padaria.repository.vendas
+  (:require [padaria.db.postgres :as pg]
+            [padaria.repository.estoque :as estoque]))
+
+(def ^:private colunas
+  (str "SELECT v.id, v.caixa_id, v.subtotal::text AS subtotal, v.desconto::text AS desconto,"
+       " v.total::text AS total, v.forma, v.recebido::text AS recebido, v.troco::text AS troco,"
+       " v.status, v.pix_txid, v.motivo_cancelamento, u.nome AS operador, uc.nome AS cancelada_por,"
+       " to_char(v.criado_em AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS criado_em"
+       " FROM vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id"
+       " LEFT JOIN usuarios uc ON uc.id = v.cancelada_por"))
+
+(defn referencia [id] (str "venda:" id))
+
+(defn registrar!
+  "Grava a venda montada por model.venda/montar no caixa `caixa-id` e baixa o
+  estoque de cada item. Lança ex-info :estoque-insuficiente (a transação do
+  chamador desfaz tudo). Devolve o id."
+  [db caixa-id usuario-id venda txid-fn]
+  (let [id (:id (pg/consultar-um
+                 db
+                 (str "INSERT INTO vendas (caixa_id, usuario_id, subtotal, desconto, total, forma,"
+                      " recebido, troco, status) VALUES (?, ?, CAST(? AS numeric), CAST(? AS numeric),"
+                      " CAST(? AS numeric), ?, CAST(? AS numeric), CAST(? AS numeric), ?) RETURNING id")
+                 [caixa-id usuario-id (:subtotal venda) (:desconto venda) (:total venda) (:forma venda)
+                  (:recebido venda) (:troco venda) (:status venda)]))]
+    (when (= "PENDENTE" (:status venda))
+      (pg/executar! db "UPDATE vendas SET pix_txid = ? WHERE id = ?" [(txid-fn id) id]))
+    (doseq [{:keys [produto_id nome quantidade preco_unitario]} (:itens venda)]
+      (pg/executar! db (str "INSERT INTO venda_itens (venda_id, produto_id, nome, quantidade, preco_unitario)"
+                            " VALUES (?, ?, ?, CAST(? AS integer), CAST(? AS numeric))")
+                    [id produto_id nome quantidade preco_unitario])
+      (estoque/movimentar! db {:produto-id produto_id :quantidade (- quantidade) :tipo "venda"
+                               :referencia (referencia id) :usuario-id usuario-id}))
+    id))
+
+(defn buscar
+  "Venda `id` com :itens, ou nil."
+  [db id]
+  (when-let [v (pg/consultar-um db (str colunas " WHERE v.id = ?") [id])]
+    (assoc v :itens (pg/consultar db (str "SELECT produto_id, nome, quantidade, preco_unitario::text AS preco_unitario,"
+                                          " (quantidade * preco_unitario)::text AS total"
+                                          " FROM venda_itens WHERE venda_id = ? ORDER BY id")
+                                  [id]))))
+
+(defn recentes
+  "Últimas vendas do caixa, mais recentes primeiro."
+  [db caixa-id limite]
+  (pg/consultar db (str colunas " WHERE v.caixa_id = ? ORDER BY v.id DESC LIMIT CAST(? AS integer)")
+                [caixa-id limite]))
+
+(defn confirmar-pix!
+  "PENDENTE -> PAGA. Devolve true se mudou."
+  [db id]
+  (= 1 (pg/executar! db "UPDATE vendas SET status = 'PAGA' WHERE id = ? AND status = 'PENDENTE'" [id])))
+
+(defn cancelar!
+  "Cancela a venda (se ainda não cancelada) e devolve o estoque. Devolve true
+  se cancelou."
+  [db id usuario-id motivo]
+  (let [mudou (= 1 (pg/executar! db (str "UPDATE vendas SET status = 'CANCELADA', cancelada_em = now(),"
+                                         " cancelada_por = ?, motivo_cancelamento = ?"
+                                         " WHERE id = ? AND status <> 'CANCELADA'")
+                                 [usuario-id motivo id]))]
+    (when mudou
+      (estoque/estornar! db (referencia id) "estorno" usuario-id (str "cancelamento da venda #" id)))
+    mudou))

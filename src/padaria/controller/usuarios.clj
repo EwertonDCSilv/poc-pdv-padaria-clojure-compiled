@@ -5,6 +5,7 @@
             [padaria.db.postgres :as pg]
             [padaria.http.response :as resp]
             [padaria.model.usuario :as usuario]
+            [padaria.repository.auditoria :as aud]
             [padaria.repository.usuarios :as repo]
             [padaria.view.usuarios :as view]))
 
@@ -23,12 +24,12 @@
   [proximo]
   (if (and (str/starts-with? (str proximo) "/") (not (str/starts-with? (str proximo) "//")))
     proximo
-    "/produtos"))
+    "/painel"))
 
 (defn login-form
   "GET /login"
   [req]
-  (pagina-login req 200 {:proximo (get-in req [:query :proximo] "/produtos")}))
+  (pagina-login req 200 {:proximo (get-in req [:query :proximo] "/painel")}))
 
 (defn login
   "POST /login — confere a senha (PBKDF2) e abre a sessão por cookie."
@@ -36,14 +37,18 @@
   (let [{:keys [email senha proximo]} (:form req)
         u (repo/autenticar (:db req) (str email) (str senha))]
     (if u
-      (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
-                       cookie-sessao (repo/abrir-sessao! (:db req) (:id u)) duracao-sessao)
-      (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."}))))
+      (do (aud/registrar! (:db req) u "sessao.login" "usuario" (:id u) nil)
+          (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
+                           cookie-sessao (repo/abrir-sessao! (:db req) (:id u)) duracao-sessao))
+      (do (aud/registrar! (:db req) nil "sessao.falha" nil nil (str "e-mail " email))
+          (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."})))))
 
 (defn logout
   "POST /logout"
   [req]
   (repo/fechar-sessao! (:db req) (get-in req [:cookies cookie-sessao]))
+  (when-let [u (:usuario req)]
+    (aud/registrar! (:db req) u "sessao.logout" "usuario" (:id u) nil))
   (resp/apagar-cookie (resp/redirecionar "/login") cookie-sessao))
 
 (defn index
@@ -65,7 +70,8 @@
                     (formulario req 422 {:campos (dissoc campos :senha) :erros erros}))]
     (if-let [u (:usuario r)]
       (try
-        (repo/criar! (:db req) u)
+        (let [id (repo/criar! (:db req) u)]
+          (aud/registrar! (:db req) (:usuario req) "usuario.criar" "usuario" id (str (:email u) " (" (:papel u) ")")))
         (resp/redirecionar "/usuarios?msg=criado")
         (catch Exception e
           (if (pg/violacao-unicidade? e)
@@ -81,4 +87,5 @@
       (nil? id) (resp/redirecionar "/usuarios")
       (= id (:id (:usuario req))) (resp/redirecionar "/usuarios?msg=proprio")
       :else (do (repo/excluir! (:db req) id)
+                (aud/registrar! (:db req) (:usuario req) "usuario.excluir" "usuario" id nil)
                 (resp/redirecionar "/usuarios?msg=excluido")))))

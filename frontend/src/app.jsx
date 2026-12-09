@@ -9,6 +9,11 @@ const paths = {
   products: <><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9"/><path d="m7 5 9 5"/></>,
   orders: <><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6m-6 5h4"/></>,
   users: <><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m3 10v-3a6 6 0 0 0-2-4"/></>,
+  home: <><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4Z"/></>,
+  register: <><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M7 10V5h8v5M7 15h4m4 0h2"/></>,
+  cake: <><path d="M4 20h16v-7H4Z"/><path d="M4 16c2 1.5 4 1.5 5.3 0 1.4 1.5 4 1.5 5.4 0 1.3 1.5 3.3 1.5 5.3 0M12 13V9m0-5c1 1 1 2.3 0 3-1-.7-1-2 0-3Z"/></>,
+  chart: <><path d="M4 20V4M4 20h16"/><path d="M8 16v-5m4 5V8m4 8v-3"/></>,
+  shield: <><path d="M12 3 5 6v6c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6Z"/><path d="m9 12 2 2 4-4"/></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
   logout: <><path d="M9 4H4v16h5m5-4 4-4-4-4m-5 4h12"/></>,
 };
@@ -18,12 +23,12 @@ function Icon({ name, ...props }) {
 }
 
 function Brand() {
-  return <a className="brand" href="/produtos"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">GESTÃO DO SEU DIA</span></span></a>;
+  return <a className="brand" href="/painel"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">GESTÃO DO SEU DIA</span></span></a>;
 }
 
 function Sidebar({ user, open, busy }) {
-  const links = [['/produtos', 'products', 'Produtos'], ['/pedidos', 'orders', 'Pedidos iFood']];
-  if (user.role === 'admin') links.push(['/usuarios', 'users', 'Usuários']);
+  const links = [['/painel', 'home', 'Painel'], ['/caixa', 'register', 'Caixa (PDV)'], ['/produtos', 'products', 'Produtos'], ['/encomendas', 'cake', 'Encomendas'], ['/pedidos', 'orders', 'Pedidos iFood']];
+  if (user.role === 'admin') links.push(['/relatorios', 'chart', 'Relatórios'], ['/usuarios', 'users', 'Usuários'], ['/auditoria', 'shield', 'Auditoria']);
   return <aside className={`sidebar ${open ? 'is-open' : ''}`} id="navigation">
     <Brand/>
     <p className="nav-label">ESPAÇO DE TRABALHO</p>
@@ -32,7 +37,7 @@ function Sidebar({ user, open, busy }) {
       return <a key={href} href={href} className={`nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}><Icon name={icon}/>{label}{active && <span className="nav-dot"/>}</a>;
     })}</nav>
     <div className="sidebar-note"><Icon name="bread"/><strong>Tudo em seu lugar.</strong><p>Mais tempo para cuidar do que sai do forno.</p></div>
-    <div className="user-profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><span><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Administrador' : 'Atendente'}</small></span><form method="post" action="/logout"><button className="icon-button" type="submit" aria-label="Sair da conta" title="Sair da conta" disabled={busy}><Icon name="logout"/></button></form></div>
+    <div className="user-profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><a className="profile-link" href="/conta" title="Minha conta"><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Administrador' : 'Atendente'} · minha conta</small></a><form method="post" action="/logout"><button className="icon-button" type="submit" aria-label="Sair da conta" title="Sair da conta" disabled={busy}><Icon name="logout"/></button></form></div>
   </aside>;
 }
 
@@ -86,20 +91,22 @@ function App() {
   }, [version]);
 
   useEffect(() => {
-    if (page?.pagina !== 'pedidos') return;
+    const every = { pedidos: 5000, painel: 30000 }[page?.pagina];
+    if (!every) return;
+    const current = page.pagina;
     const timer = window.setInterval(async () => {
       if (inFlight.current || document.hidden) return;
       const id = requestId.current;
       try {
         const result = await requestPage(location.href);
         if (id === requestId.current && !inFlight.current) {
-          if (result.page.pagina === 'pedidos') setPage(result.page);
+          if (result.page.pagina === current) setPage(result.page);
           else load(location.href, {}, 'replace');
         }
       } catch (err) {
         if (id === requestId.current) setError(err.message);
       }
-    }, 5000);
+    }, every);
     return () => window.clearInterval(timer);
   }, [page?.pagina, load]);
 
@@ -133,7 +140,7 @@ function App() {
   const user = page?.usuario && { name: page.usuario.nome, role: page.usuario.papel };
 
   if (!user) return <div className="login-layout" onClick={navigate} onSubmit={submit}>
-    <section className="login-story"><Brand/><div><span className="eyebrow">FEITO PARA O SEU DIA A DIA</span><h1>Uma boa gestão.<br/>Um novo dia.</h1><p>Produtos, equipe e pedidos.<br/>Sua padaria toda no mesmo lugar.</p><div className="bread-art"><Icon name="bread" width="170" height="170"/></div></div><small>Do primeiro café ao último pedido.</small></section>
+    <section className="login-story"><Brand/><div><span className="eyebrow">FEITO PARA O SEU DIA A DIA</span><h1>Uma boa gestão.<br/>Um novo dia.</h1><p>Caixa, estoque, encomendas e pedidos.<br/>Sua padaria toda no mesmo lugar.</p><div className="bread-art"><Icon name="bread" width="170" height="170"/></div></div><small>Do primeiro café ao último pedido.</small></section>
     <section className="login-panel"><div className="login-card"><span className="eyebrow">BEM-VINDO DE VOLTA</span>{content}<p className="login-footnote">Acesse com sua conta da padaria.</p></div></section>
   </div>;
 

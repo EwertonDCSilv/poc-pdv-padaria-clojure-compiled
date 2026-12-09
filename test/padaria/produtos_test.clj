@@ -12,7 +12,7 @@
 
 (defn- testar-validacao []
   (verificar "produto válido normaliza preço e estoque"
-             {:produto {:nome "Pão de queijo" :categoria "Salgados" :preco "4.50" :estoque 60}}
+             {:produto {:nome "Pão de queijo" :categoria "Salgados" :preco "4.50" :estoque 60 :estoque_minimo 10}}
              (produto/validar {:nome "  Pão de queijo " :categoria "Salgados"
                                :preco "4,50" :estoque "60"}))
   (verificar "preço inteiro é aceito" "10"
@@ -24,6 +24,9 @@
                                                        :preco "1,234" :estoque "-1"})))))
   (verificar "formulário inválido devolve os campos para reexibir" "Pizza"
              (get-in (produto/validar {:categoria "Pizza"}) [:campos :categoria]))
+  (verificar "estoque mínimo informado e inválido" [3 true]
+             [(get-in (produto/validar {:nome "x" :categoria "Bolos" :preco "1" :estoque "0" :estoque_minimo "3"}) [:produto :estoque_minimo])
+              (contains? (:erros (produto/validar {:nome "x" :categoria "Bolos" :preco "1" :estoque "0" :estoque_minimo "-1"})) :estoque_minimo)])
   (verificar "nome acima de 120 caracteres é rejeitado" true
              (contains? (:erros (produto/validar {:nome (str/join "" (repeat 121 "a"))
                                                   :categoria "Doces" :preco "1" :estoque "1"}))
@@ -33,7 +36,7 @@
   (verificar "estoque baixo abaixo de 10" [true false]
              [(produto/estoque-baixo? {:estoque 9}) (produto/estoque-baixo? {:estoque 10})])
   (verificar "produto do banco vira campos de formulário"
-             {:nome "Sonho" :categoria "Doces" :preco "7,00" :estoque "25"}
+             {:nome "Sonho" :categoria "Doces" :preco "7,00" :estoque "25" :estoque_minimo "10"}
              (produto/para-formulario {:id 3 :nome "Sonho" :categoria "Doces"
                                        :preco "7.00" :estoque 25})))
 

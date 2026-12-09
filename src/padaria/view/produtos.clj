@@ -11,7 +11,8 @@
 (def mensagens
   {"criado" "Produto cadastrado."
    "atualizado" "Produto atualizado."
-   "excluido" "Produto excluído."})
+   "excluido" "Produto excluído."
+   "movimentado" "Lançamento registrado no livro de estoque."})
 
 (defn- botao-excluir
   [usuario p]
@@ -59,19 +60,51 @@
                (str/join "" (map #(linha usuario %) produtos))
                "</tbody></table></div>")) "</section>")))
 
+(defn- movimentos-html
+  [movimentos]
+  (if (empty? movimentos)
+    "<p class=\"empty-state\">Nenhum movimento registrado.</p>"
+    (str "<div class=\"table-scroll\"><table><thead><tr><th>QUANDO</th><th>TIPO</th><th class=\"num\">QTD.</th>"
+         "<th class=\"num\">SALDO</th><th>MOTIVO</th><th>POR</th></tr></thead><tbody>"
+         (str/join "" (map (fn [m]
+                             (str "<tr><td>" (h (formato/data-hora (:criado_em m))) "</td><td>" (h (:tipo m)) "</td>"
+                                  "<td class=\"num\">" (:quantidade m) "</td><td class=\"num\">" (:saldo m) "</td>"
+                                  "<td>" (h (or (:motivo m) (:referencia m))) "</td><td>" (h (:usuario m)) "</td></tr>"))
+                           movimentos))
+         "</tbody></table></div>")))
+
+(defn- lancamento-html
+  [p tipos erro campos]
+  (str "<form class=\"form-card\" method=\"post\" action=\"/produtos/" (:id p) "/estoque\">"
+       "<h3>Lançar no estoque</h3>"
+       (if erro (str "<p class=\"alerta\">" (h erro) "</p>") "")
+       "<label for=\"tipo\">Tipo</label><select id=\"tipo\" name=\"tipo\">"
+       (str/join "" (map (fn [t] (str "<option value=\"" (h (:valor t)) "\"" (if (= (:valor t) (:tipo campos)) " selected" "")
+                                      ">" (h (:rotulo t)) "</option>"))
+                         tipos))
+       "</select><label for=\"quantidade\">Quantidade</label>"
+       "<input id=\"quantidade\" name=\"quantidade\" inputmode=\"numeric\" value=\"" (h (:quantidade campos)) "\" required>"
+       "<label for=\"motivo\">Motivo</label><input id=\"motivo\" name=\"motivo\" maxlength=\"200\" value=\"" (h (:motivo campos)) "\" required>"
+       "<p><button class=\"btn\" type=\"submit\">Lançar</button></p></form>"))
+
 (defn detalhe
-  "Página de um produto."
-  [usuario p]
+  "Página de um produto: dados, lançamento manual e livro de estoque.
+  `dados`: {:produto :movimentos :tipos_movimento :erro :campos :mensagem}."
+  [usuario {p :produto :keys [movimentos tipos_movimento erro campos mensagem]}]
   (pagina
    usuario (:nome p)
-   (str "<h2>" (h (:nome p)) "</h2><div class=\"detail-card\">"
+   (str (if mensagem (str "<p class=\"flash\">" (h mensagem) "</p>") "")
+        "<h2>" (h (:nome p)) "</h2><div class=\"detail-card\">"
         "<p><strong>Categoria:</strong> " (h (:categoria p)) "</p>"
         "<p><strong>Preço:</strong> " (h (formato/moeda (:preco p))) "</p>"
-        "<p><strong>Estoque:</strong> " (:estoque p) " unidades"
+        "<p><strong>Estoque:</strong> " (:estoque p) " unidades (mínimo " (:estoque_minimo p) ")"
         (if (produto/estoque-baixo? p) " <span class=\"baixo\">(baixo)</span>" "") "</p>"
         "<div class=\"acoes\"><a class=\"btn sec\" href=\"/produtos\">Voltar</a>"
         "<a class=\"btn\" href=\"/produtos/" (:id p) "/editar\">Editar</a>"
-        (botao-excluir usuario p) "</div></div>")))
+        (botao-excluir usuario p) "</div></div>"
+        (lancamento-html p tipos_movimento erro campos)
+        "<section class=\"panel\"><div class=\"panel-heading\"><h3>Livro de estoque</h3></div>"
+        (movimentos-html movimentos) "</section>")))
 
 (defn- erro-campo
   [erros k]
@@ -110,6 +143,7 @@
           (campo-categoria (:categoria campos) erros)
           (campo-texto "Preço (R$)" :preco (:preco campos) erros "inputmode=\"decimal\" placeholder=\"4,50\"")
           (campo-texto "Estoque" :estoque (:estoque campos) erros "inputmode=\"numeric\" placeholder=\"0\"")
+          (campo-texto "Estoque mínimo" :estoque_minimo (:estoque_minimo campos) erros "inputmode=\"numeric\" placeholder=\"10\"")
           "<p class=\"acoes\"><button class=\"btn\" type=\"submit\">Salvar</button>"
           "<a class=\"btn sec\" href=\"/produtos\">Cancelar</a></p></form>"))))
 

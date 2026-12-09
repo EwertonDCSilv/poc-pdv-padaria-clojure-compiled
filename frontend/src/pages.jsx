@@ -1,8 +1,8 @@
 import React from 'react';
-
-const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const moeda = value => money.format(Number(value));
-const admin = user => user?.papel === 'admin';
+import { admin, dataHora, Field, Heading, moeda, Panel, Remove, Status, Table } from './ui.jsx';
+import { Caixa, CaixaFechado, CaixaFechamento, CaixaResumo, Venda } from './caixa.jsx';
+import { Encomenda, EncomendaForm, Encomendas } from './encomendas.jsx';
+import { Auditoria, Conta, Painel, Relatorios } from './gestao.jsx';
 
 export function titleOf({ pagina, dados }) {
   switch (pagina) {
@@ -14,23 +14,20 @@ export function titleOf({ pagina, dados }) {
     case 'usuario-form': return 'Novo usuário';
     case 'pedidos': return 'Pedidos iFood';
     case 'pedido': return `Pedido #${dados.pedido.codigo}`;
+    case 'painel': return 'Painel';
+    case 'caixa': case 'caixa-fechado': return 'Caixa';
+    case 'venda': return `Venda #${dados.venda.id}`;
+    case 'caixa-fechamento': return 'Fechar caixa';
+    case 'caixa-resumo': return `Caixa #${dados.caixa.id}`;
+    case 'encomendas': return 'Encomendas';
+    case 'encomenda': return `Encomenda #${dados.encomenda.id}`;
+    case 'encomenda-form': return 'Nova encomenda';
+    case 'relatorios': return 'Relatórios';
+    case 'auditoria': return 'Auditoria';
+    case 'conta': return 'Minha conta';
     case 'proibido': return 'Acesso negado';
     default: return 'Não encontrado';
   }
-}
-
-function Heading({ title, children }) {
-  return <><h2>{title}</h2>{children && <p className="page-description">{children}</p>}</>;
-}
-
-function Field({ name, label, fields = {}, errors = {}, options, ...props }) {
-  const invalid = Boolean(errors[name]);
-  const common = { id: name, name, defaultValue: fields[name] ?? '', 'aria-invalid': invalid, 'aria-describedby': invalid ? `${name}-error` : undefined, ...props };
-  return <><label htmlFor={name}>{label}</label>{options ? <select {...common}>{options.map(option => <option key={option} value={option}>{option || 'Selecione…'}</option>)}</select> : <input {...common}/>} {invalid && <div className="erro" id={`${name}-error`}>{errors[name]}</div>}</>;
-}
-
-function Remove({ action, label = 'Excluir', question }) {
-  return <form method="post" action={action} data-confirm={question}><button className="btn perigo" type="submit">{label}</button></form>;
 }
 
 function ProductActions({ product, user, detail = false }) {
@@ -46,8 +43,22 @@ function Products({ dados: d, usuario }) {
     </section></>;
 }
 
-function Product({ dados: { produto: p }, usuario }) {
-  return <><Heading title={p.nome}/><div className="detail-card"><p><strong>Categoria:</strong> {p.categoria}</p><p><strong>Preço:</strong> {moeda(p.preco)}</p><p><strong>Estoque:</strong> {p.estoque} unidades {p.estoque_baixo && <span className="baixo">(baixo)</span>}</p><ProductActions product={p} user={usuario} detail/></div></>;
+function Product({ dados: d, usuario }) {
+  const p = d.produto;
+  const errors = d.erro ? { quantidade: d.erro } : {};
+  return <><Heading title={p.nome}>{p.categoria} · {moeda(p.preco)}</Heading>
+    <div className="detail-card"><p><strong>Estoque:</strong> {p.estoque} unidades · mínimo {p.estoque_minimo} {p.estoque_baixo && <span className="baixo">(abaixo do mínimo)</span>}</p><ProductActions product={p} user={usuario} detail/></div>
+    <div className="two-columns split">
+      <form className="form-card compact" method="post" action={`/produtos/${p.id}/estoque`}><h3>Lançar no estoque</h3>
+        <Field name="tipo" label="Tipo" fields={d.campos} options={d.tipos_movimento.map(t => [t.valor, t.rotulo])}/>
+        <Field name="quantidade" label="Quantidade" fields={d.campos} errors={errors} inputMode="numeric" required hint="No ajuste, use sinal: -3 tira, 5 põe."/>
+        <Field name="motivo" label="Motivo" fields={d.campos} maxLength={200} required placeholder="Ex.: fornada das 6h"/>
+        <p><button className="btn" type="submit">Lançar</button></p></form>
+      <Panel title="Livro de estoque" description="Toda entrada e saída, com quem fez e por quê.">
+        <Table head={['QUANDO', 'TIPO', 'QTD.', 'SALDO', 'MOTIVO', 'POR']} numeric={[2, 3]} empty="Nenhum movimento registrado."
+          rows={d.movimentos.map(m => [dataHora(m.criado_em), <span className={`tag mov-${m.tipo}`}>{m.tipo}</span>, m.quantidade > 0 ? `+${m.quantidade}` : m.quantidade, m.saldo, m.motivo || m.referencia, m.usuario || '—'])}/>
+      </Panel>
+    </div></>;
 }
 
 function ProductForm({ dados: d }) {
@@ -55,12 +66,13 @@ function ProductForm({ dados: d }) {
     <Field name="nome" label="Nome" fields={d.campos} errors={d.erros} maxLength={120} required/>
     <Field name="categoria" label="Categoria" fields={d.campos} errors={d.erros} options={['', ...d.categorias]} required/>
     <Field name="preco" label="Preço (R$)" fields={d.campos} errors={d.erros} inputMode="decimal" placeholder="4,50"/>
-    <Field name="estoque" label="Estoque" fields={d.campos} errors={d.erros} inputMode="numeric" placeholder="0"/>
+    <Field name="estoque" label="Estoque" fields={d.campos} errors={d.erros} inputMode="numeric" placeholder="0" hint={d.id ? 'Alterar aqui registra um ajuste no livro de estoque.' : undefined}/>
+    <Field name="estoque_minimo" label="Estoque mínimo" fields={d.campos} errors={d.erros} inputMode="numeric" placeholder="10" hint="Abaixo disso o produto entra no alerta de reposição."/>
     <p className="acoes"><button className="btn" type="submit">Salvar</button><a className="btn sec" href="/produtos">Cancelar</a></p></form></>;
 }
 
 function Login({ dados: d }) {
-  return <><Heading title="Entrar"/>{d.erro && <p className="alerta" role="alert">{d.erro}</p>}<form method="post" action="/login"><input type="hidden" name="proximo" value={d.proximo || '/produtos'}/><Field name="email" label="E-mail" type="email" fields={d} autoComplete="username" required/><Field name="senha" label="Senha" type="password" autoComplete="current-password" required/><p><button className="btn" type="submit">Entrar</button></p></form></>;
+  return <><Heading title="Entrar"/>{d.erro && <p className="alerta" role="alert">{d.erro}</p>}<form method="post" action="/login"><input type="hidden" name="proximo" value={d.proximo || '/painel'}/><Field name="email" label="E-mail" type="email" fields={d} autoComplete="username" required/><Field name="senha" label="Senha" type="password" autoComplete="current-password" required/><p><button className="btn" type="submit">Entrar</button></p></form></>;
 }
 
 function Users({ dados: d, usuario }) {
@@ -69,10 +81,6 @@ function Users({ dados: d, usuario }) {
 
 function UserForm({ dados: d }) {
   return <><Heading title="Novo usuário">Adicione uma pessoa à sua equipe.</Heading><form className="form-card" method="post" action="/usuarios"><Field name="nome" label="Nome" fields={d.campos} errors={d.erros} required/><Field name="email" label="E-mail" type="email" fields={d.campos} errors={d.erros} autoComplete="off" required/><Field name="senha" label="Senha" type="password" errors={d.erros} autoComplete="new-password" required/><Field name="papel" label="Papel" fields={d.campos} errors={d.erros} options={d.papeis}/><p className="acoes"><button className="btn" type="submit">Salvar</button><a className="btn sec" href="/usuarios">Cancelar</a></p></form></>;
-}
-
-function Status({ status }) {
-  return <span className={`tag ${status}`}>{status}</span>;
 }
 
 function Orders({ dados: d }) {
@@ -86,8 +94,8 @@ function Order({ dados: { pedido: p } }) {
 }
 
 export function Page({ page }) {
-  const pages = { login: Login, produtos: Products, produto: Product, 'produto-form': ProductForm, usuarios: Users, 'usuario-form': UserForm, pedidos: Orders, pedido: Order };
+  const pages = { login: Login, produtos: Products, produto: Product, 'produto-form': ProductForm, usuarios: Users, 'usuario-form': UserForm, pedidos: Orders, pedido: Order, painel: Painel, caixa: Caixa, 'caixa-fechado': CaixaFechado, venda: Venda, 'caixa-fechamento': CaixaFechamento, 'caixa-resumo': CaixaResumo, encomendas: Encomendas, encomenda: Encomenda, 'encomenda-form': EncomendaForm, relatorios: Relatorios, auditoria: Auditoria, conta: Conta };
   const Component = pages[page.pagina];
-  const warning = ['status-sem-kafka', 'sem-kafka', 'conflito', 'proprio'].includes(page.dados.msg);
-  return <>{page.dados.mensagem && <p role="status" className={warning ? 'alerta' : 'flash'}>{page.dados.mensagem}</p>}{Component ? <Component {...page}/> : <><Heading title={titleOf(page)}/><p>{page.pagina === 'proibido' ? 'Esta ação exige o papel de administrador.' : 'A página que você procurou não foi encontrada.'}</p><a className="btn sec" href="/produtos">Voltar para os produtos</a></>}</>;
+  const warning = page.dados.alerta || ['sem-kafka', 'conflito', 'proprio'].includes(page.dados.msg);
+  return <>{page.dados.mensagem && <p role="status" className={warning ? 'alerta' : 'flash'}>{page.dados.mensagem}</p>}{Component ? <Component {...page}/> : <><Heading title={titleOf(page)}/><p>{page.pagina === 'proibido' ? 'Esta ação exige o papel de administrador.' : 'A página que você procurou não foi encontrada.'}</p><a className="btn sec" href="/painel">Voltar para o painel</a></>}</>;
 }

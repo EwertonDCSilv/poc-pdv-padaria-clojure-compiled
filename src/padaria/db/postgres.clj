@@ -123,6 +123,15 @@
       (.executeUpdate ps)
       (finally (.close ps)))))
 
+(defn executar-script!
+  "Executa `sql` com várias instruções separadas por ';' (DDL de migração).
+  Usa Statement simples: PreparedStatement não aceita múltiplos comandos."
+  [db sql]
+  (let [st (.createStatement (conexao! db))]
+    (try
+      (.execute st sql)
+      (finally (.close st)))))
+
 (defn transacao
   "Executa (f db) numa transação JDBC: commit no sucesso, rollback e
   relançamento em qualquer exceção. Seguro porque o processo é single-thread

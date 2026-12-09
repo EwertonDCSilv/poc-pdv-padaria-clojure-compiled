@@ -2,13 +2,15 @@
 
 **Clojure nativo na aplicação. Bibliotecas JVM nas integrações. React no navegador.**
 
-Prova de conceito de um painel de gestão para uma padaria, com backend em
-Clojure compilado para código nativo e interface estática em React. Inclui
-cadastro de produtos, controle de estoque, usuários com papéis e pedidos do
-iFood simulados, recebidos por eventos Kafka.
+Prova de conceito de um sistema de gestão para uma padaria, com backend em
+Clojure compilado para código nativo e interface estática em React. Cobre o
+dia da loja: caixa (PDV) com PIX, livro de estoque, encomendas com aviso ao
+cliente por e-mail, pedidos do iFood simulados por eventos Kafka, relatórios
+com exportação CSV, auditoria e usuários com papéis.
 
 A proposta é combinar **código de aplicação nativo com bibliotecas prontas do
-ecossistema JVM**: aproveitar JDBC, Kafka, Jackson e as APIs do Java, mantendo
+ecossistema JVM**: aproveitar JDBC, Kafka, Jackson, zxing, Jakarta Mail e as
+APIs do Java, mantendo
 a possibilidade de otimizar a parte da aplicação compilada para nativo.
 
 Construído com o `clojure-native`, do projeto **clojure-compiler**:
@@ -24,17 +26,21 @@ Este repositório contém a aplicação da padaria. O compilador é uma ferramen
 externa de build, fornecida pelo projeto acima.
 
 [Telas](#telas-do-sistema) · [Começar](#como-rodar) · [Arquitetura](#arquitetura-em-execução) ·
-[Pedidos e eventos](#fluxo-dos-pedidos) · [Testes](#testes) ·
+[Operação do dia](#operação-do-dia) · [Pedidos e eventos](#fluxo-dos-pedidos) · [Testes](#testes) ·
 [Rotas](#rotas) · [Limitações](LIMITACOES.md)
 
 ## O que a POC demonstra
 
 | Área | O que é possível fazer |
 |---|---|
-| Produtos | Cadastrar, editar, buscar e acompanhar preços e estoque |
-| Equipe | Autenticar usuários e separar permissões de administrador e atendente |
-| Pedidos | Simular a chegada de pedidos, filtrar por status e acompanhar as etapas até a entrega |
-| Eventos | Consumir Kafka em um worker separado, tratar duplicatas e enviar mensagens inválidas à DLQ |
+| Painel | Ver o dia num relance: vendas do balcão e do iFood, caixa aberto, encomendas de hoje e de amanhã, produtos abaixo do mínimo e situação das integrações |
+| Caixa (PDV) | Abrir o caixa com fundo de troco, vender com desconto em quatro formas de pagamento, gerar o PIX "copia e cola" com QR Code, lançar sangria e suprimento e fechar com conferência da gaveta |
+| Produtos e estoque | Cadastrar, editar e buscar produtos. Cada entrada, perda, ajuste, venda e estorno fica num livro de movimentos, com estoque mínimo por produto |
+| Encomendas | Agendar bolos e salgados com sinal, acompanhar a produção e avisar o cliente por e-mail na confirmação, na véspera e quando a encomenda fica pronta |
+| Pedidos iFood | Simular a chegada de pedidos, filtrar por status e acompanhar as etapas até a entrega |
+| Gestão | Consultar relatórios por período com gráficos, exportar as vendas em CSV, receber o resumo do dia por e-mail e consultar a auditoria |
+| Equipe | Autenticar usuários, separar permissões de administrador e atendente e trocar a própria senha |
+| Eventos e e-mail | Consumir Kafka num worker separado, enviar mensagens inválidas à DLQ e publicar eventos e e-mails por uma outbox transacional |
 | Interface | Operar pelo React com dados reais do backend, preservando as views HTML como alternativa |
 
 O fluxo de iFood é uma **simulação local por eventos**, sem conexão com a API
@@ -47,11 +53,57 @@ Capturas reais do sistema em execução local, com produtos e pedidos de
 demonstração. As telas desktop foram capturadas em uma janela de 1440 × 1000;
 a versão mobile, em 390 × 844. Clique nas imagens para abrir em tamanho maior.
 
-### Produtos e estoque
+### Painel do dia
+
+Vendas do balcão e do iFood, caixa aberto, encomendas de hoje e de amanhã,
+produtos para repor, mais vendidos e situação da outbox.
+
+![Painel do dia com vendas, caixa aberto, encomendas, reposição de estoque e mais vendidos](docs/screenshots/painel.png)
+
+### Caixa (PDV)
+
+Catálogo por categoria, venda atual com desconto e forma de pagamento,
+últimas vendas e conferência do caixa.
+
+![Caixa aberto com catálogo, venda atual, últimas vendas e conferência da gaveta](docs/screenshots/caixa.png)
+
+<details>
+<summary>Venda PIX</summary>
+
+BR Code "copia e cola" com QR Code, itens da venda e confirmação do
+recebimento pelo operador.
+
+![Venda PIX pendente com QR Code, código copia e cola e itens](docs/screenshots/venda-pix.png)
+
+</details>
+
+<details>
+<summary>Relatórios</summary>
+
+Indicadores do período, faturamento por dia (balcão e iFood), vendas por hora,
+formas de pagamento, mais vendidos e exportação CSV.
+
+![Relatórios com indicadores, gráficos de faturamento e formas de pagamento](docs/screenshots/relatorios.png)
+
+</details>
+
+<details>
+<summary>Encomendas</summary>
+
+Agenda por dia de retirada, com sinal, saldo e filtros por status.
+
+![Agenda de encomendas para amanhã com valores, saldo e status](docs/screenshots/encomendas.png)
+
+</details>
+
+<details>
+<summary>Produtos e estoque</summary>
 
 Catálogo com busca, preços, saldo de estoque e ações de cadastro, edição e exclusão.
 
 ![Catálogo de produtos da padaria, com resumo de estoque e tabela de preços](docs/screenshots/produtos.png)
+
+</details>
 
 <details>
 <summary>Login</summary>
@@ -96,7 +148,7 @@ Os arquivos originais estão em [`docs/screenshots/`](docs/screenshots/).
 ## Código nativo e interoperabilidade com a JVM
 
 O código Clojure da aplicação é compilado antecipadamente (AOT) para
-executáveis nativos: servidor web, worker e simulador. O servidor HTTP e o
+executáveis nativos: servidor web, worker, tarefas e simulador. O servidor HTTP e o
 runtime das operações nativas fazem parte desses executáveis.
 
 ```mermaid
@@ -104,13 +156,14 @@ flowchart LR
     Clojure["Código Clojure<br/>src/padaria"] --> Compiler["clojure-native<br/>build --jvm-interop"]
     Compiler --> Web["target/padaria<br/>Servidor web"]
     Compiler --> Worker["target/padaria-worker<br/>Consumidor Kafka"]
+    Compiler --> Tarefas["target/padaria-tarefas<br/>Outbox, e-mails e rotinas"]
     Compiler --> Sim["target/ifood-sim<br/>Simulador de pedidos"]
     React["React + CSS<br/>frontend/src"] --> Esbuild["esbuild"]
     Esbuild --> Assets["frontend/dist<br/>JS e CSS estáticos"]
     Assets -. "servidos em /assets/" .-> Web
 
     classDef native fill:#e8f4ec,stroke:#175e48,color:#163e31
-    class Compiler,Web,Worker,Sim native
+    class Compiler,Web,Worker,Tarefas,Sim native
 ```
 
 O compilador participa do **build**. Os executáveis gerados atendem HTTP ou
@@ -118,7 +171,7 @@ processam eventos; cada processo que usa bibliotecas Java carrega sua própria J
 
 Assim como Clojure na JVM permite usar bibliotecas Java existentes, esta POC
 reaproveita componentes prontos em vez de reimplementar drivers de banco,
-clientes Kafka, JSON ou criptografia. Aqui, as chamadas Java atravessam a
+clientes Kafka, JSON, QR Code, e-mail ou criptografia. Aqui, as chamadas Java atravessam a
 ponte `--jvm-interop`: o binário carrega uma JVM no próprio processo, sob
 demanda, para executar essas bibliotecas.
 
@@ -126,6 +179,7 @@ demanda, para executar essas bibliotecas.
 |---|---|
 | Código Clojure compilado da aplicação e servidor HTTP | Driver PostgreSQL/JDBC e clientes Kafka |
 | Operações e estruturas de dados suportadas pelo runtime nativo | Jackson, APIs criptográficas da JCA, `BigDecimal` e `java.time` |
+| Regras de caixa, encomendas, relatórios e o CRC16 do PIX | zxing (QR Code) e Jakarta Mail (SMTP) |
 
 **Nesta POC, o JDK continua necessário em execução**, porque a aplicação usa
 essas bibliotecas Java. A compilação nativa do código Clojure não transforma
@@ -146,8 +200,8 @@ integração; ganhos de desempenho precisam ser medidos para cada carga.
 ## Arquitetura em execução
 
 O navegador acessa um único servidor. Ele entrega os arquivos estáticos do
-React e as respostas HTML ou JSON das rotas da aplicação. PostgreSQL e Kafka
-são serviços separados, executados pelo Docker Compose.
+React e as respostas HTML ou JSON das rotas da aplicação. PostgreSQL, Kafka e
+Mailpit são serviços separados, executados pelo Docker Compose.
 
 ```mermaid
 flowchart TB
@@ -165,21 +219,33 @@ flowchart TB
         NativeWorker --> JvmWorker
     end
 
+    subgraph TarefasProcess["Processo tarefas"]
+        NativeTarefas["Outbox, lembretes e rotinas diárias<br/>Execução nativa"]
+        JvmTarefas["Ponte JVM sob demanda<br/>JDBC, Kafka e Jakarta Mail"]
+        NativeTarefas --> JvmTarefas
+    end
+
     Browser <-->|"HTTP · 127.0.0.1:8080<br/>HTML, JS, CSS e JSON"| NativeWeb
-    JvmWeb -->|JDBC| Postgres[(PostgreSQL)]
-    JvmWeb -->|"Publicação de pedidos e status"| Kafka["Kafka"]
+    JvmWeb -->|"JDBC · mudança + outbox<br/>na mesma transação"| Postgres[(PostgreSQL)]
+    JvmWeb -->|"Pedido simulado"| Kafka["Kafka"]
     Kafka -->|"Consumo de ifood.pedidos"| JvmWorker
     JvmWorker -->|"JDBC · transações"| Postgres
-    JvmWorker -->|"Status e mensagens inválidas"| Kafka
+    JvmWorker -->|"RECEBIDO e mensagens inválidas"| Kafka
+    Postgres -->|"Outbox · SKIP LOCKED"| JvmTarefas
+    JvmTarefas -->|"Status, vendas e encomendas"| Kafka
+    JvmTarefas -->|"SMTP"| Mailpit["Mailpit"]
 
     classDef native fill:#e8f4ec,stroke:#175e48,color:#163e31
     classDef java fill:#fff4de,stroke:#b7791f,color:#6b4d16
-    class NativeWeb,NativeWorker native
-    class JvmWeb,JvmWorker java
+    class NativeWeb,NativeWorker,NativeTarefas native
+    class JvmWeb,JvmWorker,JvmTarefas java
 ```
 
 O worker fica fora do processo HTTP porque o servidor nativo é síncrono e
 single-thread. Isso permite consumir eventos enquanto o painel atende requisições.
+Pelo mesmo motivo, a requisição não fala com o Kafka nem com o SMTP: ela grava
+a mensagem na tabela `outbox`, na mesma transação da mudança, e o
+`padaria-tarefas` faz a entrega.
 
 ### Tecnologias utilizadas
 
@@ -191,6 +257,9 @@ single-thread. Isso permite consumir eventos enquanto o painel atende requisiç�
 | JSON | Jackson 2.18 (parser streaming e `JsonNodeFactory`) |
 | Senhas | PBKDF2-HMAC-SHA256 da JCA, `SecureRandom` e `HexFormat` |
 | Dinheiro e datas | `BigDecimal`, `NumberFormat` pt-BR e `java.time` |
+| QR Code | zxing 3.5.3 (`QRCodeWriter`), convertido em caminho SVG |
+| E-mail | Jakarta Mail 2.1 com Eclipse Angus Mail 2.0; Mailpit 1.21 em Docker no desenvolvimento |
+| Esquema | `db/init.sql` e migrações versionadas em Clojure, aplicadas na subida com `pg_advisory_lock` |
 | Interface | React 19 + CSS responsivo, compilados em arquivos estáticos com esbuild |
 
 As bibliotecas Java rodam numa JVM que o binário carrega na primeira chamada
@@ -217,7 +286,7 @@ git clone https://github.com/EwertonDCSilv/poc-pdv-padaria-clojure-compiled.git
 cd poc-pdv-padaria-clojure-compiled
 
 make deps        # baixa os jars para lib/ e confere o SHA-1
-make up          # PostgreSQL (127.0.0.1:5544) e Kafka (127.0.0.1:9094), mais os tópicos
+make up          # PostgreSQL (5544), Kafka (9094) e Mailpit (8025) em 127.0.0.1, mais os tópicos
 make run         # painel em http://127.0.0.1:8080
 ```
 
@@ -233,20 +302,34 @@ Em outro terminal, na raiz do projeto:
 make worker
 ```
 
-### 3. Simular e acompanhar
+### 3. Entregar eventos e e-mails
 
 Em um terceiro terminal:
+
+```bash
+make tarefas
+```
+
+O `padaria-tarefas` entrega a outbox ao Kafka e ao SMTP, enfileira os
+lembretes de encomenda e roda o alerta de estoque e o resumo do dia. Os
+e-mails enviados aparecem no Mailpit, em **http://127.0.0.1:8025**.
+
+### 4. Simular e acompanhar
+
+Em um quarto terminal:
 
 ```bash
 make sim N=5
 ```
 
-Abra **http://127.0.0.1:8080**. Na primeira execução, o servidor cria o
-administrador `admin@padaria.local` com a senha `padaria123`. Você pode definir
-`ADMIN_EMAIL` e `ADMIN_SENHA` antes da criação inicial para usar outras credenciais.
+Abra **http://127.0.0.1:8080**. Na primeira execução, o servidor aplica as
+migrações pendentes e cria o administrador `admin@padaria.local` com a senha
+`padaria123`. Você pode definir `ADMIN_EMAIL` e `ADMIN_SENHA` antes da criação
+inicial para usar outras credenciais.
 
 Na tela **Pedidos iFood**, o botão **Simular pedido** também publica um evento.
-A listagem consulta o backend a cada cinco segundos enquanto está visível.
+A listagem consulta o backend a cada cinco segundos enquanto está visível, e o
+painel, a cada 30 segundos.
 O worker precisa estar ativo para gravar os pedidos recebidos.
 
 `make run` e `make build` também instalam as dependências do front e geram
@@ -261,7 +344,8 @@ lateral com a seção ativa, resumo de estoque, tabelas com rolagem em telas
 pequenas e uma tela de login própria. Os arquivos, fontes do sistema e ícones
 SVG são locais; a interface não usa CDN.
 
-React renderiza login, produtos, usuários e pedidos a partir dos dados reais
+React renderiza todas as telas (painel, caixa, produtos, encomendas, pedidos,
+relatórios, auditoria, usuários e conta) a partir dos dados reais
 entregues pelas mesmas rotas do backend. Requisições com `Accept: application/json`
 recebem `{pagina, usuario, dados}`; o navegador envia os formulários com `fetch`
 e mantém a sessão no cookie `HttpOnly`. A navegação, busca, criação, edição,
@@ -271,7 +355,10 @@ continuam definidos no Clojure. Erros 401, 403, 404 e 422 também têm respostas
 
 O HTML das views existentes é mantido como alternativa para acesso sem JavaScript.
 A aplicação React não reaproveita nem injeta esse HTML: as telas são componentes
-em `frontend/src/pages.jsx`. Não há um segundo servidor ou configuração de CORS.
+em `frontend/src/` (`pages.jsx`, `caixa.jsx`, `encomendas.jsx`, `gestao.jsx` e os
+componentes comuns de `ui.jsx`). Não há um segundo servidor ou configuração de CORS.
+Os gráficos dos relatórios são barras em CSS, com legenda, dica ao passar o
+mouse e a tabela equivalente em "Ver tabela".
 
 Edite `frontend/src/app.jsx` e `frontend/src/app.css`. Durante o desenvolvimento,
 rode `make frontend-dev` junto com `make run` e atualize o navegador após editar.
@@ -279,15 +366,17 @@ rode `make frontend-dev` junto com `make run` e atualize o navegador após edita
 ## Testes
 
 ```bash
-make test           # testes Clojure compilados + testes do transporte JSON do front
-make smoke          # HTTP, JSON, login, permissões, CRUD, Kafka, worker e banco
+make test           # testes Clojure compilados + testes do front (transporte JSON e valores)
+make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, estoque, encomendas,
+                    # relatórios, Kafka, worker, outbox, e-mail (Mailpit) e banco
 make check          # test + smoke
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
 ```
 
 `make test` dispensa PostgreSQL e Kafka, mas usa o JDK nas chamadas Java.
-`make smoke` exige os serviços de `make up` e inicia seu próprio worker;
-pare um worker manual antes de rodá-lo, pois ambos usam o mesmo grupo consumidor.
+`make smoke` exige os serviços de `make up` e inicia seu próprio worker e seu
+próprio `padaria-tarefas`. Pare o worker manual antes de rodá-lo, pois ambos
+usam o mesmo grupo consumidor. O smoke também exige `jq`.
 Para rodar só os testes do front: `npm --prefix frontend test`.
 
 ## Configuração
@@ -302,9 +391,94 @@ Variáveis de ambiente e valores padrão:
 | `KAFKA_BOOTSTRAP` | `127.0.0.1:9094` |
 | `ADMIN_EMAIL` / `ADMIN_SENHA` | `admin@padaria.local` / `padaria123` |
 | `WORKER_MAX_CICLOS` | sem limite (o worker encerra após n polls de 1 s) |
+| `PIX_CHAVE` / `PIX_NOME` / `PIX_CIDADE` | `pix@padaria.local` / `Padaria Randon` / `Sao Paulo` |
+| `SMTP_HOST` / `SMTP_PORT` | `127.0.0.1` / `1025` (Mailpit) |
+| `EMAIL_REMETENTE` | `padaria@padaria.local` |
+| `GERENTE_EMAIL` | `gerente@padaria.local` (fechamento de caixa, alerta de estoque e resumo do dia) |
+| `TAREFAS_INTERVALO_S` | `5` (segundos entre ciclos do `padaria-tarefas`) |
+| `TAREFAS_MAX_CICLOS` | sem limite (encerra após n ciclos) |
+| `TAREFAS_DIARIAS` | ligadas; `nao` desliga o alerta de estoque e o resumo |
+| `ALERTA_ESTOQUE_HORA` / `RESUMO_HORA` | `7` / `21` (hora local a partir da qual cada tarefa diária roda) |
 
 Ao rodar os binários fora do `make`, exporte `LC_NUMERIC=C.UTF-8`. O motivo
 está em [LIMITACOES.md](LIMITACOES.md#7-locale).
+
+## Operação do dia
+
+### Caixa e vendas
+
+- **Abertura.** Só um caixa fica aberto por vez. Ele começa com o fundo de
+  troco informado pelo operador.
+- **Venda.** O operador escolhe os produtos no catálogo, aplica desconto em
+  valor (`2,00`) ou percentual (`10%`) e escolhe a forma de pagamento:
+  - em dinheiro, o troco é calculado, e o campo vazio significa valor exato;
+  - débito e crédito entram como pagos;
+  - PIX fica pendente até o operador confirmar o recebimento.
+- **Estoque.** A venda, os itens e a baixa no livro de estoque são gravados
+  numa única transação. Sem saldo suficiente, a venda é recusada (422).
+- **PIX.** A tela da venda mostra o BR Code estático (padrão EMV, com
+  `txid` `PDV<id>` e CRC16) e o QR Code correspondente, em SVG.
+- **Cancelamento.** O atendente cancela uma venda PIX pendente; uma venda paga
+  só pode ser cancelada pelo admin. O estorno devolve o estoque, e o motivo
+  fica na auditoria.
+- **Fechamento.** O dinheiro esperado na gaveta é o fundo, mais as vendas em
+  dinheiro e os suprimentos, menos as sangrias. O operador informa o valor
+  contado, o sistema registra a diferença e envia o resumo por e-mail ao
+  gerente.
+- **Eventos.** `VENDA_REGISTRADA`, `VENDA_PAGA` e `VENDA_CANCELADA` vão para
+  `padaria.vendas` pela outbox.
+
+### Encomendas
+
+```mermaid
+stateDiagram-v2
+    [*] --> AGENDADA: Registrar com sinal
+    AGENDADA --> EM_PRODUCAO: Iniciar produção
+    AGENDADA --> PRONTA: Marcar pronta
+    EM_PRODUCAO --> PRONTA: Marcar pronta
+    PRONTA --> ENTREGUE: Entregar ao cliente
+    AGENDADA --> CANCELADA: Cancelar
+    EM_PRODUCAO --> CANCELADA: Cancelar
+    PRONTA --> CANCELADA: Cancelar
+    ENTREGUE --> [*]
+    CANCELADA --> [*]
+```
+
+- A agenda agrupa as encomendas abertas por dia de retirada e destaca as que
+  passaram do horário.
+- Quando o cliente informa e-mail, ele recebe a confirmação, o lembrete nas
+  24 h antes da retirada e os avisos de encomenda pronta ou cancelada.
+- Cada criação e mudança de status vai para `padaria.encomendas` pela outbox.
+
+### Outbox e tarefas
+
+- **Gravação.** Toda mensagem para fora (evento Kafka ou e-mail) é gravada
+  na tabela `outbox`, na mesma transação da mudança que a originou.
+- **Entrega.** A cada ciclo (5 s por padrão), o `padaria-tarefas` reserva
+  um lote com `FOR UPDATE SKIP LOCKED`, envia e marca cada mensagem como
+  enviada. Uma falha agenda nova tentativa em 2^n s, no máximo a cada 5 min.
+  O painel mostra as pendentes, as que estão com erro e as enviadas no dia.
+- **Rotinas diárias.** Uma vez por dia, registradas em `tarefas_execucoes`:
+  o alerta de estoque abaixo do mínimo, a partir das 7 h, e o resumo do dia
+  para o gerente, a partir das 21 h. O admin também pode enviar o resumo pela
+  tela de relatórios.
+
+### Esquema e auditoria
+
+- **Esquema.** `db/init.sql` cria as tabelas iniciais num volume novo. As
+  migrações de `padaria.db.migracoes` são aplicadas na subida do web e do
+  `padaria-tarefas`, cada uma numa transação, e um `pg_advisory_lock` impede
+  que dois processos as apliquem juntos. As versões aplicadas ficam em
+  `schema_migracoes`.
+- **Auditoria.** A tabela `auditoria` registra:
+  - login, falha de login e logout;
+  - criação, exclusão e troca de senha de usuários;
+  - criação, edição e exclusão de produtos e lançamentos de estoque;
+  - abertura, movimentos e fechamento de caixa;
+  - vendas, confirmações de PIX e cancelamentos;
+  - encomendas, mudanças de status de pedidos e o envio do resumo.
+
+  A tela de auditoria filtra por ação e por usuário.
 
 ## Fluxo dos pedidos
 
@@ -346,7 +520,8 @@ sequenceDiagram
 - **Status.** RECEBIDO → CONFIRMADO → DESPACHADO → ENTREGUE. O cancelamento é
   permitido em RECEBIDO ou CONFIRMADO e devolve o estoque. O `UPDATE` exige o
   status anterior (controle otimista); um clique concorrente vira "conflito".
-  Cada mudança publica `{"orderId","status","at"}` em
+  Cada mudança grava `{"orderId","status","at"}` na outbox, na mesma
+  transação do `UPDATE`, e o `padaria-tarefas` publica em
   `padaria.pedidos.status`.
 
 ### Estados de um pedido
@@ -372,8 +547,8 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 
 | Papel | Pode |
 |---|---|
-| `atendente` | Listar, criar e editar produtos; ver, simular e mudar o status de pedidos |
-| `admin` | Tudo o que o atendente pode, mais excluir produtos e criar ou excluir usuários |
+| `atendente` | Ver o painel; operar o caixa (abrir, vender, confirmar PIX, cancelar PIX pendente, lançar sangria e suprimento e fechar); listar, criar e editar produtos e lançar movimentos de estoque; criar e acompanhar encomendas; ver, simular e mudar o status de pedidos; trocar a própria senha |
+| `admin` | Tudo o que o atendente pode, mais cancelar venda paga, ver relatórios, exportar CSV, enviar o resumo do dia, consultar a auditoria, excluir produtos e criar ou excluir usuários |
 
 - **Sessão.** É um token aleatório de 32 bytes (hex), guardado na tabela
   `sessoes` com validade de 8 h. O cookie `padaria_sessao` é `HttpOnly`,
@@ -391,14 +566,34 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 | Método | Caminho | Acesso | Ação |
 |---|---|---|---|
 | GET | `/health` | público | `ok` se o banco responde, senão 503 |
+| GET | `/` | público | redireciona para `/painel` |
 | GET/POST | `/login` | público | formulário e autenticação |
 | POST | `/logout` | público | encerra a sessão |
+| GET | `/painel` | logado | resumo do dia |
+| GET | `/conta` | logado | dados da conta |
+| POST | `/conta/senha` | logado | troca de senha (confere a atual) |
+| GET | `/caixa` | logado | PDV com o caixa aberto, ou formulário de abertura |
+| POST | `/caixa/abrir` | logado | abre o caixa (`fundo`) |
+| POST | `/caixa/vendas` | logado | registra uma venda (`q_<id>`, `desconto`, `forma`, `recebido`; 422 com erros) |
+| GET | `/caixa/vendas/:id` | logado | detalhe da venda, com PIX quando pendente |
+| POST | `/caixa/vendas/:id/pix` | logado | confirma o recebimento do PIX |
+| POST | `/caixa/vendas/:id/cancelar` | logado | cancela (PIX pendente: atendente; paga: admin) |
+| POST | `/caixa/movimentos` | logado | sangria ou suprimento (`tipo`, `valor`, `motivo`) |
+| GET | `/caixa/fechamento` | logado | conferência antes de fechar |
+| POST | `/caixa/fechar` | logado | fecha com o valor contado |
+| GET | `/caixa/:id` | logado | resumo de um caixa fechado |
+| GET | `/encomendas?status=` | logado | agenda por dia ou lista por status |
+| GET | `/encomendas/nova` | logado | formulário de encomenda |
+| POST | `/encomendas` | logado | registra (422 com erros) |
+| GET | `/encomendas/:id` | logado | detalhe com ações |
+| POST | `/encomendas/:id/status` | logado | `acao=produzir\|pronta\|entregar\|cancelar&de=STATUS` |
 | GET | `/produtos?q=` | logado | lista com busca |
 | GET | `/produtos/novo` | logado | formulário de criação |
 | POST | `/produtos` | logado | criação (422 com erros) |
 | GET | `/produtos/:id`, `/produtos/:id/editar` | logado | detalhe e edição |
 | POST | `/produtos/:id` | logado | atualiza |
 | POST | `/produtos/:id/excluir` | admin | exclui |
+| POST | `/produtos/:id/estoque` | logado | lança entrada, perda ou ajuste no livro de estoque |
 | GET | `/pedidos?status=` | logado | painel com filtro e contagem por status |
 | POST | `/pedidos/simular` | logado | publica um pedido de teste no Kafka |
 | GET | `/pedidos/:id` | logado | detalhe com itens e ações |
@@ -407,6 +602,10 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 | GET | `/usuarios/novo` | admin | formulário de criação |
 | POST | `/usuarios` | admin | criação (422 com erros) |
 | POST | `/usuarios/:id/excluir` | admin | exclui (não permite excluir a si mesmo) |
+| GET | `/relatorios?de=&ate=` | admin | relatório do período (padrão: últimos 7 dias; máximo 366) |
+| GET | `/relatorios/vendas.csv?de=&ate=` | admin | vendas do período em CSV (`;`, para planilhas pt-BR) |
+| POST | `/relatorios/resumo` | admin | enfileira o resumo de hoje por e-mail ao gerente |
+| GET | `/auditoria?acao=&usuario=` | admin | trilha de auditoria (últimos 200 registros) |
 
 Exemplo com `curl`:
 
@@ -423,33 +622,48 @@ curl -s -b /tmp/padaria.cookies http://127.0.0.1:8080/pedidos | grep -o 'tag [A-
 
 ```text
 src/padaria/
-  main.clj                 binário web: config, admin inicial, servidor
+  main.clj                 binário web: config, migrações, admin inicial, servidor
   worker.clj               binário worker: consumidor Kafka -> banco
+  tarefas.clj              binário tarefas: outbox -> Kafka/SMTP, lembretes, rotinas diárias
   ifood_sim.clj            binário simulador: publica pedidos (ou um inválido)
   config.clj               variáveis de ambiente
   routes.clj               rotas com nível de acesso, sessão por cookie
   http/                    servidor nativo, roteador, requisição/cookies, respostas
-  controller/              produtos, usuarios (login/admin), pedidos
-  model/                   produto, usuario (validação e autorização), pedido (evento e estados)
-  repository/              SQL de produtos, usuários/sessões e pedidos
-  view/                    HTML (layout, produtos, usuarios, pedidos)
+  controller/              produtos, usuarios, pedidos, caixa, encomendas e gestao
+  model/                   regras puras: produto, usuario, pedido, venda (multimétodo de
+                           pagamento), encomenda (estados e avisos) e relatorio (períodos, CSV)
+  repository/              SQL de produtos, usuários, pedidos, estoque (livro), caixa,
+                           vendas, encomendas, outbox, auditoria e relatórios
+  view/                    HTML sem JavaScript, com componentes comuns
   db/postgres.clj          adaptador JDBC: linhas viram mapas, transações, SQLState
+  db/migracoes.clj         migrações versionadas com pg_advisory_lock
   kafka.clj                produtor e consumidor (Properties, poll, commitSync)
   eventos.clj              produtor preguiçoso compartilhado pelo processo
   ifood.clj                tópicos, evento simulado, processamento e DLQ
   json.clj                 Jackson: leitura streaming e escrita por JsonNode
   seguranca.clj            PBKDF2, tokens, comparação em tempo constante
+  dinheiro.clj             contas com BigDecimal sobre strings decimais
+  pix.clj                  BR Code do PIX (EMV) e CRC16 em Clojure
+  qrcode.clj               QR Code com zxing, convertido em caminho SVG
+  email.clj                SMTP com Jakarta Mail
+  relatorios.clj           consultas do período e resumo do dia
+  cache.clj                cache com validade em atom
   formato.clj              moeda pt-BR e datas no fuso de São Paulo
 frontend/
   src/app.jsx              layout React, navegação e envio de formulários
-  src/pages.jsx            telas de login, produtos, usuários e pedidos
+  src/pages.jsx            login, produtos, usuários, pedidos e mapa de telas
+  src/caixa.jsx            caixa (PDV), venda, PIX e fechamento
+  src/encomendas.jsx       agenda, formulário e detalhe das encomendas
+  src/gestao.jsx           painel, relatórios com gráficos, auditoria e conta
+  src/ui.jsx               componentes e formatação comuns
+  src/dinheiro.js          valores em centavos para a prévia da venda
   src/api.js               transporte JSON com a sessão existente
   src/app.css              estilos responsivos compartilhados
   dist/                    JS e CSS gerados (fora do Git)
 test/padaria/              testes por área e verificador mínimo (sem clojure.test)
 interop/                   sondas dos limites da interop Java
 scripts/                   deps.sh, smoke.sh, interop-probes.sh
-db/init.sql                esquema e dados iniciais
+db/init.sql                esquema e dados iniciais (as migrações completam o esquema)
 docs/assets/               marca do compilador e referência da sua origem
 ```
 

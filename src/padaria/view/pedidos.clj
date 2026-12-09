@@ -7,8 +7,7 @@
 
 (def mensagens
   {"simulado" "Pedido simulado publicado no Kafka; o worker vai gravá-lo em instantes."
-   "status" "Status atualizado e evento publicado no Kafka."
-   "status-sem-kafka" "Status atualizado, mas o evento não foi publicado (Kafka indisponível)."
+   "status" "Status atualizado; o evento segue pela outbox para o Kafka."
    "conflito" "O pedido mudou de status enquanto você agia; confira e tente de novo."
    "sem-kafka" "Kafka indisponível: o pedido simulado não foi publicado."})
 

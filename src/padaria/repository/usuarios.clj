@@ -64,3 +64,10 @@
 (defn fechar-sessao!
   [db token]
   (pg/executar! db "DELETE FROM sessoes WHERE token = ?" [(str token)]))
+
+(defn trocar-senha!
+  "Grava o hash PBKDF2 da `nova` senha e encerra as outras sessões do
+  usuário (mantém a sessão `token-atual`)."
+  [db id nova token-atual]
+  (pg/executar! db "UPDATE usuarios SET senha_hash = ? WHERE id = ?" [(seg/hash-senha nova) id])
+  (pg/executar! db "DELETE FROM sessoes WHERE usuario_id = ? AND token <> ?" [id (str token-atual)]))

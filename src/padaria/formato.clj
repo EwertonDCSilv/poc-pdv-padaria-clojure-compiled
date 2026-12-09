@@ -5,7 +5,7 @@
 (ns padaria.formato
   (:import (java.math BigDecimal)
            (java.text NumberFormat)
-           (java.time Instant ZoneId)
+           (java.time Instant LocalDate LocalDateTime ZoneId)
            (java.time.format DateTimeFormatter)
            (java.time.temporal ChronoUnit)
            (java.util Locale)))
@@ -13,6 +13,8 @@
 (def ^:private fuso (atom nil))
 (def ^:private moeda-fmt (atom nil))
 (def ^:private data-fmt (atom nil))
+(def ^:private local-fmt (delay (DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HH:mm")))
+(def ^:private dia-fmt (delay (DateTimeFormatter/ofPattern "EEEE, dd/MM" (Locale/of "pt" "BR"))))
 
 (defn- zona [] (or @fuso (reset! fuso (ZoneId/of "America/Sao_Paulo"))))
 
@@ -40,3 +42,44 @@
   []
   (.format DateTimeFormatter/ISO_OFFSET_DATE_TIME
            (.truncatedTo (.atZone (Instant/now) (zona)) ChronoUnit/SECONDS)))
+
+(defn agora-local
+  "Data e hora locais de São Paulo, sem segundos: \"2026-12-09T15:00\"."
+  []
+  (.format @local-fmt (LocalDateTime/now (zona))))
+
+(defn hoje
+  "Data local de São Paulo: \"2026-12-09\"."
+  []
+  (str (LocalDate/now (zona))))
+
+(defn somar-dias
+  "\"2026-12-31\" + 1 -> \"2027-01-01\" (n pode ser negativo)."
+  [dia n]
+  (str (.plusDays (LocalDate/parse dia) n)))
+
+(defn hora-local
+  "Hora atual de São Paulo (0-23)."
+  []
+  (.getHour (LocalDateTime/now (zona))))
+
+(defn data-hora-local
+  "\"2026-12-10T14:30\" -> \"10/12/2026 14:30\"."
+  [local]
+  (let [[_ a m d hora] (re-matches #"(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*" (str local))]
+    (if a (str d "/" m "/" a " " hora) (str local))))
+
+(defn dia-extenso
+  "\"2026-12-10\" -> \"quinta-feira, 10/12\" (java.time com Locale pt-BR)."
+  [dia]
+  (.format @dia-fmt (LocalDate/parse dia)))
+
+(defn rotulo-dia
+  "Nome amigável do dia `dia` em relação a `hoje`: Hoje, Amanhã, Ontem ou
+  \"quinta-feira, 10/12\" (java.time com Locale pt-BR)."
+  [hoje dia]
+  (cond
+    (= dia hoje) "Hoje"
+    (= dia (somar-dias hoje 1)) "Amanhã"
+    (= dia (somar-dias hoje -1)) "Ontem"
+    :else (dia-extenso dia)))

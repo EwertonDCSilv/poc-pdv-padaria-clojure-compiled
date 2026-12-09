@@ -1,0 +1,76 @@
+;; padaria.repository.caixa — abertura, sangria/suprimento e fechamento do caixa.
+;;
+;; Só existe um caixa aberto por vez (índice único parcial caixas_um_aberto).
+;; Valores monetários saem como strings decimais e datas como ISO-8601 UTC.
+(ns padaria.repository.caixa
+  (:require [padaria.db.postgres :as pg]))
+
+(def ^:private iso "'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'")
+
+(def ^:private colunas
+  (str "SELECT c.id, c.fundo_troco::text AS fundo_troco,"
+       " to_char(c.aberto_em AT TIME ZONE 'UTC', " iso ") AS aberto_em,"
+       " to_char(c.fechado_em AT TIME ZONE 'UTC', " iso ") AS fechado_em,"
+       " c.esperado_dinheiro::text AS esperado_dinheiro, c.contado_dinheiro::text AS contado_dinheiro,"
+       " c.observacao, ua.nome AS aberto_por, uf.nome AS fechado_por"
+       " FROM caixas c LEFT JOIN usuarios ua ON ua.id = c.aberto_por"
+       " LEFT JOIN usuarios uf ON uf.id = c.fechado_por"))
+
+(defn aberto
+  "O caixa aberto, ou nil."
+  [db]
+  (pg/consultar-um db (str colunas " WHERE c.fechado_em IS NULL") []))
+
+(defn buscar
+  [db id]
+  (pg/consultar-um db (str colunas " WHERE c.id = ?") [id]))
+
+(defn historico
+  "Últimos caixas fechados."
+  [db limite]
+  (pg/consultar db (str colunas " WHERE c.fechado_em IS NOT NULL ORDER BY c.id DESC LIMIT CAST(? AS integer)")
+                [limite]))
+
+(defn abrir!
+  "Abre o caixa com o fundo de troco `fundo`. Devolve o id. Lança SQLException
+  23505 se já há um caixa aberto."
+  [db usuario-id fundo]
+  (:id (pg/consultar-um db (str "INSERT INTO caixas (aberto_por, fundo_troco)"
+                                " VALUES (?, CAST(? AS numeric)) RETURNING id")
+                        [usuario-id fundo])))
+
+(defn lancar!
+  "Registra sangria ou suprimento no caixa `caixa-id`."
+  [db caixa-id {:keys [tipo valor motivo]} usuario-id]
+  (:id (pg/consultar-um db (str "INSERT INTO caixa_movimentos (caixa_id, tipo, valor, motivo, usuario_id)"
+                                " VALUES (?, ?, CAST(? AS numeric), ?, ?) RETURNING id")
+                        [caixa-id tipo valor motivo usuario-id])))
+
+(defn movimentos
+  [db caixa-id]
+  (pg/consultar db (str "SELECT m.id, m.tipo, m.valor::text AS valor, m.motivo, u.nome AS usuario,"
+                        " to_char(m.criado_em AT TIME ZONE 'UTC', " iso ") AS criado_em"
+                        " FROM caixa_movimentos m LEFT JOIN usuarios u ON u.id = m.usuario_id"
+                        " WHERE m.caixa_id = ? ORDER BY m.id")
+                [caixa-id]))
+
+(defn totais-por-forma
+  "[{:forma :n :total}] das vendas PAGAS do caixa."
+  [db caixa-id]
+  (pg/consultar db (str "SELECT forma, COUNT(*) AS n, SUM(total)::text AS total FROM vendas"
+                        " WHERE caixa_id = ? AND status = 'PAGA' GROUP BY forma ORDER BY forma")
+                [caixa-id]))
+
+(defn fechar!
+  "Fecha o caixa `id` se ainda estiver aberto. Devolve true se fechou."
+  [db id usuario-id {:keys [esperado contado observacao]}]
+  (= 1 (pg/executar! db (str "UPDATE caixas SET fechado_em = now(), fechado_por = ?,"
+                             " esperado_dinheiro = CAST(? AS numeric), contado_dinheiro = CAST(? AS numeric),"
+                             " observacao = ? WHERE id = ? AND fechado_em IS NULL")
+                     [usuario-id esperado contado observacao id])))
+
+(defn pendentes-pix
+  "Quantidade de vendas PIX ainda pendentes no caixa."
+  [db caixa-id]
+  (:n (pg/consultar-um db "SELECT COUNT(*) AS n FROM vendas WHERE caixa_id = ? AND status = 'PENDENTE'"
+                       [caixa-id])))

@@ -2,6 +2,7 @@
 (ns padaria.main
   (:require [clojure.string :as str]
             [padaria.config :as config]
+            [padaria.db.migracoes :as migracoes]
             [padaria.db.postgres :as pg]
             [padaria.eventos :as eventos]
             [padaria.http.server :as server]
@@ -19,14 +20,19 @@
     (flush)))
 
 (defn -main
-  "Carrega a configuração, garante o admin e serve HTTP até SIGINT."
+  "Carrega a configuração, aplica as migrações, garante o admin e serve HTTP
+  até SIGINT."
   []
   (let [cfg (config/carregar)
         db (pg/criar cfg)
         ev (eventos/criar (:kafka cfg))]
     (try
+      (let [novas (migracoes/aplicar! db)]
+        (when (seq novas)
+          (println "migrações aplicadas:" (str/join ", " novas))
+          (flush)))
       (garantir-admin! db cfg)
-      (server/iniciar! (:porta cfg) (routes/handler {:db db :eventos ev}))
+      (server/iniciar! (:porta cfg) (routes/handler {:db db :eventos ev :config cfg}))
       (finally
         (eventos/fechar! ev)
         (pg/fechar! db)))))

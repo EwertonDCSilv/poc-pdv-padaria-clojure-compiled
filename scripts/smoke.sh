@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Smoke test ponta a ponta contra o PostgreSQL e o Kafka do docker-compose:
-# controle de acesso, login/logout por cookie, papéis, CRUD de produtos,
-# administração de usuários, pedido simulado do iFood -> Kafka -> worker ->
-# banco, transições de status (com evento no Kafka) e DLQ.
+# Smoke test ponta a ponta contra o PostgreSQL, o Kafka e o Mailpit do
+# docker-compose: controle de acesso, login/logout por cookie, papéis, CRUD de
+# produtos, administração de usuários, pedido simulado do iFood -> Kafka ->
+# worker -> banco, transições de status e DLQ; caixa (PDV) com dinheiro, PIX,
+# cancelamentos, sangria e fechamento; livro de estoque; encomendas;
+# relatórios/CSV; auditoria; e o binário de tarefas entregando a outbox
+# (Kafka + e-mail conferido na API do Mailpit).
 #
-# Uso: scripts/smoke.sh WEB WORKER SIMULADOR
+# Uso: scripts/smoke.sh WEB WORKER SIMULADOR TAREFAS
 # O web sobe numa porta própria (SMOKE_PORT, padrão 18181) e recebe SIGINT no fim.
 # Não rode junto com um `make worker`: os dois entram no mesmo consumer group.
 set -euo pipefail
 
 web="${1:?uso: scripts/smoke.sh WEB WORKER SIMULADOR}"
 worker="${2:?uso: scripts/smoke.sh WEB WORKER SIMULADOR}"
-sim="${3:?uso: scripts/smoke.sh WEB WORKER SIMULADOR}"
+sim="${3:?uso: scripts/smoke.sh WEB WORKER SIMULADOR TAREFAS}"
+tarefas="${4:?uso: scripts/smoke.sh WEB WORKER SIMULADOR TAREFAS}"
+mailpit="${MAILPIT_API:-http://127.0.0.1:8025/api/v1}"
+command -v jq >/dev/null || { echo "smoke: precisa do jq"; exit 1; }
 port="${SMOKE_PORT:-18181}"
 base="http://127.0.0.1:${port}"
 admin_email="${ADMIN_EMAIL:-admin@padaria.local}"
@@ -23,8 +29,8 @@ atd="${tmp}/atendente.cookies"
 falhas=0
 
 PORT="${port}" "${web}" >"${log}" 2>&1 &
-pid=$!
-trap 'kill -INT "${pid}" 2>/dev/null || true; wait "${pid}" 2>/dev/null || true; rm -r "${tmp}"' EXIT
+web_pid=$!
+trap 'kill -INT "${web_pid}" 2>/dev/null || true; wait "${web_pid}" 2>/dev/null || true; rm -r "${tmp}"' EXIT
 
 for _ in $(seq 1 100); do
   curl -fs "${base}/health" >/dev/null 2>&1 && break
@@ -62,6 +68,16 @@ login() { # COOKIES EMAIL SENHA -> código HTTP
 }
 
 pelo_menos_um() { [[ "$1" -ge 1 ]] && echo 1 || echo 0; }
+
+# json COOKIES CAMINHO FILTRO-JQ [DADOS] -> valor extraído da resposta JSON
+json() {
+  local args=(-s -b "$1" -H 'Accept: application/json')
+  [[ $# -ge 4 ]] && args+=(--data "$4")
+  curl "${args[@]}" "${base}$2" | jq -r "$3"
+}
+
+# id_da_venda "303 /caixa/vendas/12?msg=..." -> 12
+id_do_destino() { sed -E 's#.*/([0-9]+)\?.*#\1#' <<<"$1"; }
 
 ultimo_pedido() {
   pagina "${adm}" /pedidos | grep -oE 'href="/pedidos/[0-9]+"' | tr -dc '0-9\n' | sort -n | tail -1
@@ -138,6 +154,97 @@ esperar "entregar sem despachar é conflito" "303 /pedidos/${pedido}?msg=conflit
 esperar "cancelar" "303 /pedidos/${pedido}?msg=status" "$(req "${atd}" POST "${status_url}" 'acao=cancelar&de=CONFIRMADO')"
 esperar "filtro por status" 200 "$(codigo "${atd}" GET '/pedidos?status=CANCELADO')"
 
+echo "== caixa (PDV)"
+esperar "criar produto do PDV" "303 /produtos?msg=criado" \
+  "$(req "${adm}" POST /produtos "nome=PDV+Smoke+$$&categoria=Doces&preco=2%2C50&estoque=10&estoque_minimo=2")"
+produto="$(json "${adm}" "/produtos?q=PDV+Smoke+$$" '.dados.produtos[0].id')"
+estoque() { json "${adm}" "/produtos/${produto}" '.dados.produto.estoque'; }
+esperar "estoque inicial entra no livro" "entrada 10" \
+  "$(json "${adm}" "/produtos/${produto}" '.dados.movimentos[0] | "\(.tipo) \(.quantidade)"')"
+abriu=0
+if [[ "$(json "${atd}" /caixa '.pagina')" == "caixa-fechado" ]]; then
+  esperar "abrir caixa" "303 /caixa?msg=aberto" "$(req "${atd}" POST /caixa/abrir 'fundo=100%2C00')"
+  abriu=1
+else
+  echo "aviso caixa já estava aberto: o fechamento não será testado"
+fi
+esperar "só um caixa aberto" "303 /caixa?msg=ja-aberto" "$(req "${atd}" POST /caixa/abrir 'fundo=50')"
+r="$(req "${atd}" POST /caixa/vendas "q_${produto}=3&forma=dinheiro&recebido=10")"
+dinheiro="$(id_do_destino "${r}")"
+esperar "venda em dinheiro" "303 /caixa/vendas/${dinheiro}?msg=registrada" "${r}"
+esperar "total e troco com BigDecimal" "PAGA 7.50 2.50" \
+  "$(json "${atd}" "/caixa/vendas/${dinheiro}" '.dados.venda | "\(.status) \(.total) \(.troco)"')"
+esperar "venda baixa o estoque pelo livro" "7 venda -3" \
+  "$(estoque) $(json "${adm}" "/produtos/${produto}" '.dados.movimentos[0] | "\(.tipo) \(.quantidade)"')"
+esperar "estoque insuficiente" 422 "$(codigo "${atd}" POST /caixa/vendas "q_${produto}=99&forma=debito")"
+esperar "troco insuficiente" "O valor recebido é menor que o total." \
+  "$(json "${atd}" /caixa/vendas '.dados.erros.recebido' "q_${produto}=1&forma=dinheiro&recebido=1")"
+r="$(req "${atd}" POST /caixa/vendas "q_${produto}=1&desconto=10%25&forma=pix")"
+pix="$(id_do_destino "${r}")"
+esperar "PIX pendente com BR Code e QR" "PENDENTE 2.25 000201 true" \
+  "$(json "${atd}" "/caixa/vendas/${pix}" '"\(.dados.venda.status) \(.dados.venda.total) \(.dados.pix.copia_e_cola[0:6]) \(.dados.pix.qr.tamanho > 20)"')"
+esperar "atendente cancela PIX pendente" "303 /caixa/vendas/${pix}?msg=cancelada" \
+  "$(req "${atd}" POST "/caixa/vendas/${pix}/cancelar" 'motivo=cliente+desistiu')"
+esperar "atendente não cancela venda paga" 403 "$(codigo "${atd}" POST "/caixa/vendas/${dinheiro}/cancelar")"
+esperar "admin cancela venda paga" "303 /caixa/vendas/${dinheiro}?msg=cancelada" \
+  "$(req "${adm}" POST "/caixa/vendas/${dinheiro}/cancelar" 'motivo=smoke')"
+esperar "cancelar de novo é conflito" "303 /caixa/vendas/${dinheiro}?msg=conflito" \
+  "$(req "${adm}" POST "/caixa/vendas/${dinheiro}/cancelar")"
+esperar "cancelamentos devolvem o estoque" 10 "$(estoque)"
+esperar "sangria" "303 /caixa?msg=sangria" "$(req "${atd}" POST /caixa/movimentos 'tipo=sangria&valor=5&motivo=smoke')"
+esperar "sangria sem motivo" "303 /caixa?msg=movimento-invalido" "$(req "${atd}" POST /caixa/movimentos 'tipo=sangria&valor=5')"
+if [[ "${abriu}" == 1 ]]; then
+  caixa="$(json "${atd}" /caixa/fechamento '.dados.caixa.id')"
+  esperar "esperado na gaveta" "95.00" "$(json "${atd}" /caixa/fechamento '.dados.conferencia.esperado_dinheiro')"
+  esperar "fechar caixa" "303 /caixa/${caixa}?msg=fechado" "$(req "${atd}" POST /caixa/fechar 'contado=94%2C50')"
+  esperar "diferença do fechamento" "-0.50" "$(json "${atd}" "/caixa/${caixa}" '.dados.conferencia.diferenca')"
+fi
+
+echo "== livro de estoque"
+esperar "lançar perda" "303 /produtos/${produto}?msg=movimentado" \
+  "$(req "${atd}" POST "/produtos/${produto}/estoque" 'tipo=perda&quantidade=2&motivo=queimou')"
+esperar "perda sem estoque suficiente" 422 \
+  "$(codigo "${atd}" POST "/produtos/${produto}/estoque" 'tipo=perda&quantidade=50&motivo=x')"
+esperar "edição vira ajuste no livro" "ajuste 4" \
+  "$(req "${adm}" POST "/produtos/${produto}" 'nome=PDV+Smoke&categoria=Doces&preco=2%2C50&estoque=12&estoque_minimo=2' >/dev/null
+     json "${adm}" "/produtos/${produto}" '.dados.movimentos[0] | "\(.tipo) \(.quantidade)"')"
+
+echo "== encomendas"
+cliente_email="smoke-$$@cliente.local"
+retirada_dia="$(TZ=America/Sao_Paulo date -d '+2 hour' +%F)"
+retirada_hora="$(TZ=America/Sao_Paulo date -d '+2 hour' +%H:%M)"
+esperar "encomenda inválida" 422 "$(codigo "${atd}" POST /encomendas 'cliente=&valor=0')"
+r="$(req "${atd}" POST /encomendas "cliente=Cliente+$$&telefone=11999990000&email=${cliente_email}&descricao=Bolo+smoke&valor=120%2C00&sinal=40&data=${retirada_dia}&hora=${retirada_hora}")"
+enc="$(id_do_destino "${r}")"
+esperar "criar encomenda" "303 /encomendas/${enc}?msg=criada" "${r}"
+esperar "saldo da encomenda" "80.00" "$(json "${atd}" "/encomendas/${enc}" '.dados.encomenda.saldo')"
+esperar "encomenda na agenda" 1 \
+  "$(json "${atd}" /encomendas "[.dados.agenda[].encomendas[] | select(.id == ${enc})] | length")"
+esperar "marcar pronta" "303 /encomendas/${enc}?msg=status" "$(req "${atd}" POST "/encomendas/${enc}/status" 'acao=pronta&de=AGENDADA')"
+esperar "transição proibida" "303 /encomendas/${enc}?msg=conflito" "$(req "${atd}" POST "/encomendas/${enc}/status" 'acao=produzir&de=PRONTA')"
+
+echo "== painel, relatórios, auditoria e conta"
+esperar "painel" painel "$(json "${atd}" /painel '.pagina')"
+esperar "atendente não vê relatórios" 403 "$(codigo "${atd}" GET /relatorios)"
+esperar "relatório do período" relatorios "$(json "${adm}" /relatorios '.pagina')"
+csv_headers="$(curl -s -D - -o /dev/null -b "${adm}" "${base}/relatorios/vendas.csv")"
+esperar "CSV para download" 1 "$(grep -ci '^content-disposition: attachment; filename="vendas-' <<<"${csv_headers}")"
+esperar "CSV com cabeçalho pt-BR" "venda;data;operador;forma;status;subtotal;desconto;total;itens" \
+  "$(curl -s -b "${adm}" "${base}/relatorios/vendas.csv" | head -1 | tr -d '\r')"
+esperar "auditoria registra o cancelamento" 1 \
+  "$(json "${adm}" '/auditoria?acao=venda' "[.dados.registros[] | select(.acao == \"venda.cancelar\" and .entidade_id == ${dinheiro})] | length")"
+esperar "atendente não vê auditoria" 403 "$(codigo "${atd}" GET /auditoria)"
+esperar "troca de senha confere a atual" 422 "$(codigo "${atd}" POST /conta/senha 'atual=errada&nova=12345678&confirmacao=12345678')"
+
+echo "== tarefas (outbox -> Kafka + e-mail)"
+TAREFAS_MAX_CICLOS=1 TAREFAS_DIARIAS=nao "${tarefas}" >"${tmp}/tarefas.log" 2>&1
+esperar "lembrete da véspera enfileirado" 1 "$(grep -c "lembrete da encomenda ${enc} " "${tmp}/tarefas.log")"
+esperar "outbox entregue" 0 "$(json "${adm}" /painel '.dados.outbox.pendentes')"
+emails="$(curl -s "${mailpit}/search?query=to:${cliente_email}" | jq -r '[.messages[].Subject] | sort | join("|")')"
+esperar "e-mails ao cliente no Mailpit" \
+  "Encomenda #${enc} confirmada|Lembrete: retirada da encomenda #${enc}|Sua encomenda #${enc} está pronta" "${emails}"
+esperar "excluir produto do PDV" 303 "$(codigo "${adm}" POST "/produtos/${produto}/excluir")"
+
 echo "== limpeza e logout"
 esperar "excluir atendente" "303 /usuarios?msg=excluido" "$(req "${adm}" POST "/usuarios/${uid}/excluir")"
 esperar "sessão do excluído deixa de valer" 303 "$(codigo "${atd}" GET /produtos)"
@@ -148,6 +255,7 @@ esperar "rota inexistente" 404 "$(codigo "${adm}" GET /nada)"
 if [[ "${falhas}" -ne 0 ]]; then
   echo "--- log do servidor ---"; cat "${log}"
   echo "--- log do worker ---"; cat "${tmp}/worker.log" 2>/dev/null || true
+  echo "--- log das tarefas ---"; cat "${tmp}/tarefas.log" 2>/dev/null || true
   exit 1
 fi
 echo "smoke: todas as verificações passaram"

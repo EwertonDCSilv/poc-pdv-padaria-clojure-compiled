@@ -1,8 +1,8 @@
 ;; padaria.controller.pedidos — painel dos pedidos do iFood.
 ;;
-;; A mudança de status grava no banco e depois publica o evento no Kafka
-;; (padaria.pedidos.status). Se o Kafka estiver fora, o status fica gravado e a
-;; tela avisa; não há outbox transacional (ver LIMITACOES.md).
+;; A mudança de status grava no banco, na mesma transação, o evento para o
+;; Kafka (padaria.pedidos.status) na outbox e a auditoria; o binário
+;; padaria-tarefas entrega o evento. Kafka fora do ar não perde a mudança.
 (ns padaria.controller.pedidos
   (:require [padaria.controller.produtos :refer [id-param]]
             [padaria.eventos :as eventos]
@@ -10,6 +10,8 @@
             [padaria.http.response :as resp]
             [padaria.ifood :as ifood]
             [padaria.model.pedido :as pedido]
+            [padaria.repository.auditoria :as aud]
+            [padaria.repository.outbox :as outbox]
             [padaria.repository.pedidos :as repo]
             [padaria.repository.produtos :as produtos]
             [padaria.view.pedidos :as view]
@@ -43,12 +45,13 @@
                    (let [dados {:pedido (para-tela p) :msg (get-in req [:query :msg])}]
                      (resp/pagina req 200 "pedido" (assoc dados :mensagem (get view/mensagens (:msg dados))) #(view/detalhe (assoc dados :usuario (:usuario req))))))))
 
-(defn- publicar-status
-  "Publica o novo status; devolve a mensagem de retorno da tela."
-  [req p novo]
-  (let [r (eventos/tentar-publicar! (:eventos req) ifood/topico-status (:ifood_id p)
-                                    (ifood/evento-status (:ifood_id p) novo))]
-    (if (:erro r) "status-sem-kafka" "status")))
+(defn- efeitos-status
+  "Função que enfileira o evento de status e audita, dentro da transação."
+  [req p atual novo]
+  (fn [tx]
+    (outbox/kafka! tx ifood/topico-status (:ifood_id p) (ifood/evento-status (:ifood_id p) novo))
+    (aud/registrar! tx (:usuario req) "pedido.status" "pedido" (:id p)
+                    (str "#" (:codigo p) ": " atual " -> " novo))))
 
 (defn mudar-status
   "POST /pedidos/:id/status (acao=confirmar|despachar|entregar|cancelar)."
@@ -61,7 +64,8 @@
            volta (str "/pedidos/" (:id p) "?msg=")]
        (cond
          (nil? novo) (resp/redirecionar (str volta "conflito"))
-         (repo/mudar-status! (:db req) (:id p) atual novo) (resp/redirecionar (str volta (publicar-status req p novo)))
+         (repo/mudar-status! (:db req) (:id p) atual novo (:id (:usuario req)) (efeitos-status req p atual novo))
+         (resp/redirecionar (str volta "status"))
          :else (resp/redirecionar (str volta "conflito")))))))
 
 (defn simular

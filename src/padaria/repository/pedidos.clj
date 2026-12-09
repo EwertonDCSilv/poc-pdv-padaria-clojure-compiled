@@ -4,7 +4,8 @@
 ;; ON CONFLICT DO NOTHING, então reprocessar uma mensagem (entrega
 ;; at-least-once do Kafka) não duplica pedido nem baixa estoque duas vezes.
 (ns padaria.repository.pedidos
-  (:require [padaria.db.postgres :as pg]))
+  (:require [padaria.db.postgres :as pg]
+            [padaria.repository.estoque :as estoque]))
 
 (def ^:private colunas
   (str "SELECT id, ifood_id, codigo, cliente, endereco, subtotal::text AS subtotal,"
@@ -25,8 +26,11 @@
         [(:ifood-id p) (:codigo p) (:cliente p) (:endereco p) (:subtotal p) (:taxa-entrega p)
          (:total p) (:criado-no-ifood p) (:particao origem) (:offset origem)])))
 
+(defn referencia [id] (str "pedido:" id))
+
 (defn- inserir-item!
-  "Grava o item e baixa o estoque do produto correspondente, se existir."
+  "Grava o item e baixa o estoque do produto correspondente, se existir, pelo
+  livro de estoque (sem deixar o saldo negativo: o pedido já foi aceito)."
   [db pedido-id {:keys [produto-id nome quantidade preco-unitario]}]
   (let [produto (when produto-id
                   (:id (pg/consultar-um db "SELECT id FROM produtos WHERE id = ?" [produto-id])))]
@@ -34,8 +38,8 @@
                           " VALUES (?, ?, ?, CAST(? AS integer), CAST(? AS numeric))")
                   [pedido-id produto nome quantidade preco-unitario])
     (when produto
-      (pg/executar! db "UPDATE produtos SET estoque = GREATEST(estoque - CAST(? AS integer), 0) WHERE id = ?"
-                    [quantidade produto]))))
+      (estoque/baixar-ate-zero! db {:produto-id produto :quantidade quantidade :tipo "pedido"
+                                    :referencia (referencia pedido-id) :motivo "pedido iFood"}))))
 
 (defn registrar!
   "Grava o pedido com itens e baixa de estoque numa transação. `origem` é
@@ -66,23 +70,21 @@
                                           " FROM pedido_itens WHERE pedido_id = ? ORDER BY id")
                                   [id]))))
 
-(defn- devolver-estoque!
-  [db id]
-  (pg/executar! db (str "UPDATE produtos p SET estoque = p.estoque + i.quantidade"
-                        " FROM pedido_itens i WHERE i.pedido_id = ? AND i.produto_id = p.id")
-                [id]))
-
 (defn mudar-status!
   "Muda o status de `de` para `para` só se o pedido ainda está em `de`
-  (controle otimista). Cancelamento devolve o estoque. Devolve true se mudou."
-  [db id de para]
+  (controle otimista). Cancelamento devolve ao estoque exatamente o que o
+  pedido baixou (livro de estoque). Se mudou, chama (efeito tx) na mesma
+  transação (outbox, auditoria) e devolve true."
+  [db id de para usuario-id efeito]
   (pg/transacao
    db
    (fn [tx]
      (let [mudou (= 1 (pg/executar! tx "UPDATE pedidos SET status = ? WHERE id = ? AND status = ?"
                                     [para id de]))]
        (when (and mudou (= para "CANCELADO"))
-         (devolver-estoque! tx id))
+         (estoque/estornar! tx (referencia id) "cancelamento" usuario-id (str "pedido iFood #" id " cancelado")))
+       (when mudou
+         (efeito tx))
        mudou))))
 
 (defn contagem-por-status

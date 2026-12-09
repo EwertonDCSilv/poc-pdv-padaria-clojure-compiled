@@ -19,6 +19,7 @@ DEPS := lib/.deps-ok
 WEB := $(CURDIR)/target/padaria
 WORKER := $(CURDIR)/target/padaria-worker
 SIM := $(CURDIR)/target/ifood-sim
+TAREFAS := $(CURDIR)/target/padaria-tarefas
 UNIT := $(CURDIR)/target/unit-test
 SOURCES := $(shell find src -name '*.clj')
 TESTS := $(shell find test -name '*.clj')
@@ -28,23 +29,25 @@ compilar = mkdir -p target && $(CLJN) build $(1) -o $(2) --source-path src $(3) 
   --jvm-interop --jvm-classpath "$(CP)"
 
 KAFKA_TOPICS := docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
-TOPICOS := ifood.pedidos ifood.pedidos.dlq padaria.pedidos.status
+TOPICOS := ifood.pedidos ifood.pedidos.dlq padaria.pedidos.status padaria.vendas padaria.encomendas
 N ?= 1
 
-.PHONY: help deps up down reset psql topics build run worker sim sim-invalido \
+.PHONY: help deps up down reset psql topics build run worker tarefas sim sim-invalido \
         test smoke check interop-probes clean frontend frontend-dev
 
 help:
 	@echo "make deps            baixa os jars de deps.txt (confere SHA-1)"
-	@echo "make up              sobe PostgreSQL e Kafka (docker compose) e cria os tópicos"
+	@echo "make up              sobe PostgreSQL, Kafka e Mailpit (docker compose) e cria os tópicos"
 	@echo "make down            para os containers (mantém os dados)"
 	@echo "make reset           apaga os volumes, recria banco e tópicos"
 	@echo "make psql            psql dentro do container"
-	@echo "make build           compila web, worker e simulador em target/"
+	@echo "make build           compila web, worker, tarefas e simulador em target/"
 	@echo "make run             serve o painel em http://127.0.0.1:8080"
 	@echo "make frontend        gera JS e CSS estáticos com React"
 	@echo "make frontend-dev    recompila o front ao editar (use junto com make run)"
 	@echo "make worker          consome ifood.pedidos e grava no banco (Ctrl+C encerra)"
+	@echo "make tarefas         entrega a outbox (Kafka + e-mail), lembretes e tarefas diárias"
+	@echo "                     e-mails enviados: http://127.0.0.1:8025 (Mailpit)"
 	@echo "make sim N=5         publica N pedidos simulados do iFood"
 	@echo "make sim-invalido    publica uma mensagem malformada (vai para a DLQ)"
 	@echo "make test            testes unitários (JVM, sem banco nem Kafka)"
@@ -87,7 +90,7 @@ frontend: frontend/node_modules/.package-lock.json
 frontend-dev: frontend/node_modules/.package-lock.json
 	npm --prefix frontend run dev
 
-build: frontend $(WEB) $(WORKER) $(SIM)
+build: frontend $(WEB) $(WORKER) $(TAREFAS) $(SIM)
 
 $(WEB): $(SOURCES) $(DEPS)
 	$(call compilar,src/padaria/main.clj,$@)
@@ -98,11 +101,17 @@ $(WORKER): $(SOURCES) $(DEPS)
 $(SIM): $(SOURCES) $(DEPS)
 	$(call compilar,src/padaria/ifood_sim.clj,$@)
 
+$(TAREFAS): $(SOURCES) $(DEPS)
+	$(call compilar,src/padaria/tarefas.clj,$@)
+
 run: frontend $(WEB)
 	$(WEB)
 
 worker: $(WORKER)
 	$(WORKER)
+
+tarefas: $(TAREFAS)
+	$(TAREFAS)
 
 sim: $(SIM)
 	$(SIM) $(N)
@@ -118,7 +127,7 @@ test: $(UNIT)
 	npm --prefix frontend test
 
 smoke: build
-	scripts/smoke.sh $(WEB) $(WORKER) $(SIM)
+	scripts/smoke.sh $(WEB) $(WORKER) $(SIM) $(TAREFAS)
 
 check: test smoke
 
