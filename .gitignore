@@ -1,8 +1,45 @@
+# Binários nativos, relatórios de interop e dependências Java baixadas.
 /target/
 /lib/
-*.tmp
+
+# Front estático e dependências npm; package-lock.json permanece versionado.
+node_modules/
+/frontend/dist/
+.npm/
+
+# Caches locais; configurações de LSP e clj-kondo permanecem versionadas.
 .cpcache/
 .lsp/.cache/
 .clj-kondo/.cache/
-/frontend/node_modules/
-/frontend/dist/
+
+# Ambiente e credenciais locais; modelos sem segredos podem ser versionados.
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.*.sample
+!.env.template
+!.env.*.template
+/.aws/
+/.ssh/
+
+# Estado de execução, sessões curl e dumps da JVM/banco.
+*.log
+*.pid
+*.cookies
+cookies.txt
+*.hprof
+*.dump
+*.sql.gz
+/backups/
+/core
+/core.[0-9]*
+
+# Arquivos temporários do sistema e do editor.
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
