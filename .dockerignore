@@ -1,0 +1,10 @@
+# Contexto da imagem da aplicação (docker/app.Dockerfile): só o que ela copia.
+# A imagem do compilador é construída sem contexto e não usa este arquivo.
+*
+!docker/app-entrypoint.sh
+!frontend/dist/
+!lib/*.jar
+!target/padaria
+!target/padaria-worker
+!target/padaria-tarefas
+!target/ifood-sim

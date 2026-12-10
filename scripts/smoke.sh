@@ -8,8 +8,13 @@
 # (Kafka + e-mail conferido na API do Mailpit).
 #
 # Uso: scripts/smoke.sh WEB WORKER SIMULADOR TAREFAS
-# O web sobe numa porta própria (SMOKE_PORT, padrão 18181) e recebe SIGINT no fim.
+# O web sobe numa porta própria (SMOKE_PORT, padrão 18181) e recebe SIGTERM no
+# fim. Não é SIGINT: um job em background de um shell não interativo começa
+# com SIGINT ignorado, e um wrapper (scripts/em-container/) não poderia
+# capturá-lo.
 # Não rode junto com um `make worker`: os dois entram no mesmo consumer group.
+# WEB, WORKER, SIMULADOR e TAREFAS podem ser os links de scripts/em-container/
+# (`make docker-smoke`), que rodam cada binário num container.
 set -euo pipefail
 
 web="${1:?uso: scripts/smoke.sh WEB WORKER SIMULADOR}"
@@ -30,7 +35,7 @@ falhas=0
 
 PORT="${port}" "${web}" >"${log}" 2>&1 &
 web_pid=$!
-trap 'kill -INT "${web_pid}" 2>/dev/null || true; wait "${web_pid}" 2>/dev/null || true; rm -r "${tmp}"' EXIT
+trap 'kill -TERM "${web_pid}" 2>/dev/null || true; wait "${web_pid}" 2>/dev/null || true; rm -r "${tmp}"' EXIT
 
 for _ in $(seq 1 100); do
   curl -fs "${base}/health" >/dev/null 2>&1 && break

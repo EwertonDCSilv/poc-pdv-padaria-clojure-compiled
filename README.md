@@ -25,7 +25,15 @@ Construído com o `clojure-native`, do projeto **clojure-compiler**:
 Este repositório contém a aplicação da padaria. O compilador é uma ferramenta
 externa de build, fornecida pelo projeto acima.
 
-[Telas](#telas-do-sistema) · [Começar](#como-rodar) · [Arquitetura](#arquitetura-em-execução) ·
+> [!TIP]
+> **A aplicação agora também roda em containers.** `make docker-up` sobe o
+> painel, o worker e as tarefas em containers, junto com PostgreSQL, Kafka e
+> Mailpit, sem Java no host. O painel abre em http://127.0.0.1:8080, e o smoke
+> completo passa com cada binário num container (`make docker-smoke`). Veja
+> [Rodar em containers](#rodar-em-containers).
+
+[Telas](#telas-do-sistema) · [Começar](#como-rodar) · [Containers](#rodar-em-containers) ·
+[Arquitetura](#arquitetura-em-execução) ·
 [Operação do dia](#operação-do-dia) · [Pedidos e eventos](#fluxo-dos-pedidos) · [Testes](#testes) ·
 [Rotas](#rotas) · [Limitações](LIMITACOES.md)
 
@@ -203,7 +211,9 @@ integração; ganhos de desempenho precisam ser medidos para cada carga.
 
 O navegador acessa um único servidor. Ele entrega os arquivos estáticos do
 React e as respostas HTML ou JSON das rotas da aplicação. PostgreSQL, Kafka e
-Mailpit são serviços separados, executados pelo Docker Compose.
+Mailpit são serviços separados, executados pelo Docker Compose. Os processos
+web, worker e tarefas rodam no host ou, com `make docker-up`, como containers
+do mesmo Compose ([Rodar em containers](#rodar-em-containers)).
 
 ```mermaid
 flowchart TB
@@ -254,6 +264,7 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 | Peça | Tecnologia |
 |---|---|
 | Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler` (edge de 10/12/2026, fixada por digest), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
+| Containers da aplicação | Imagem `randon-cljn-app` sobre `eclipse-temurin:21-jre` (fixada por digest), com `socat` para publicar a porta do web e o `tini` do Docker (`init: true`) como PID 1 |
 | HTTP | Servidor nativo do runtime (`http-server-open/accept/respond/close`), chamado diretamente, sem Pedestal |
 | Banco | PostgreSQL 16 em Docker, via JDBC (`org.postgresql` 42.7.4) |
 | Eventos | Kafka 3.9 (KRaft) em Docker, via `kafka-clients` 3.9.0 |
@@ -271,12 +282,15 @@ Java, pela ponte `build --jvm-interop`. Os jars estão listados com SHA-1 em
 
 ## Requisitos
 
-- Linux amd64 com glibc 2.34 ou mais nova, para executar os binários gerados.
+- Linux amd64. Para executar os binários no host, glibc 2.34 ou mais nova;
+  em containers, a glibc é a da imagem.
 - Docker com Compose v2. Ele sobe PostgreSQL, Kafka e Mailpit e também roda o
   compilador. A primeira compilação baixa a imagem do compilador e a do JDK
-  e monta a imagem local `padaria-compilador` (cerca de 620 MB).
-- Java 21 (JDK ou JRE) só na execução: os binários carregam a `libjvm` de
-  `JAVA_HOME`. O Makefile deduz `JAVA_HOME` do `java` no `PATH`.
+  e monta a imagem local `padaria-compilador` (cerca de 620 MB). O modo
+  container monta também a imagem `randon-cljn-app` (cerca de 340 MB).
+- Java 21 (JDK ou JRE) só para executar os binários no host: eles carregam a
+  `libjvm` de `JAVA_HOME`, que o Makefile deduz do `java` no `PATH`. Em
+  containers, o JRE vem na imagem.
 - `curl`, `make` e `jq` (usado pelo smoke).
 - Node.js 20+ e npm para compilar o front.
 
@@ -366,6 +380,52 @@ O worker precisa estar ativo para gravar os pedidos recebidos.
 `frontend/dist/app.js` e `app.css`. Execute os comandos na raiz do projeto;
 o servidor entrega esses arquivos em `/assets/`. Node só é necessário no build.
 
+### Rodar em containers
+
+Os mesmos binários também rodam em containers, sem Java no host. A imagem
+`randon-cljn-app` (`docker/app.Dockerfile`) empacota o que `make build` gera,
+sobre o JRE 21 do Eclipse Temurin:
+
+- os binários de `target/`;
+- os jars de `lib/`;
+- o front de `frontend/dist/`.
+
+Web, worker e tarefas são serviços do perfil `app` do `docker-compose.yml`.
+Sem esse perfil, `make up` continua subindo só a infraestrutura.
+
+```bash
+make deps
+make docker-up       # compila, monta a imagem e sobe tudo; painel em http://127.0.0.1:8080
+make docker-sim N=5  # publica pedidos simulados a partir de um container
+make docker-logs     # acompanha os logs de web, worker e tarefas
+make docker-down     # para a aplicação e mantém PostgreSQL, Kafka e Mailpit
+make down            # para tudo
+```
+
+O build não muda: o compilador roda na imagem do GHCR ([Compilador](#compilador)),
+e o front é gerado com o Node do host. Depois disso, nada da aplicação roda no
+host.
+
+- **Porta.** O servidor HTTP do runtime só escuta em `127.0.0.1`. Dentro do
+  container, o web escuta em `127.0.0.1:8081`, e um `socat` iniciado pelo
+  ponto de entrada publica a porta 8080. No host, o painel fica em
+  `127.0.0.1:8080`; `WEB_PORTA=8090 make docker-up` escolhe outra porta. O
+  modo host e o modo container disputam a porta 8080: pare o `make run` antes,
+  ou use `WEB_PORTA`.
+- **Configuração.** Os serviços usam `postgres:5432`, `kafka:9092` e
+  `mailpit:1025` na rede do Compose, com o mesmo banco do modo host. As outras
+  variáveis de [Configuração](#configuração) entram pelo `environment` do
+  serviço, por exemplo num `docker-compose.override.yml`.
+- **Classpath.** O binário guarda o classpath do build, com caminhos do host.
+  O ponto de entrada (`docker/app-entrypoint.sh`) define `CLJN_JVM_CLASSPATH`
+  com os jars de `/app/lib`.
+- **Ordem de subida.** Worker e tarefas esperam o web ficar saudável, porque é
+  ele que aplica as migrações. Os tópicos são criados pelo `make up`.
+- **Encerramento.** No `docker stop`, o web fecha o banco e o produtor Kafka e
+  sai com código 0. Worker e tarefas não tratam SIGTERM e saem na hora, com
+  código 143. O Kafka mantém o worker parado no grupo até a sessão expirar,
+  em até 45 s ([Limitações](LIMITACOES.md#9-servidor-http-nativo)).
+
 ### Interface React
 
 O visual usa como referência o [exemplo de menu lateral do Flowbite React](https://flowbite-react.com/docs/components/sidebar),
@@ -400,6 +460,7 @@ make test           # testes Clojure compilados + testes do front (transporte JS
 make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, estoque, encomendas,
                     # relatórios, Kafka, worker, outbox, e-mail (Mailpit) e banco
 make check          # test + smoke
+make docker-smoke   # o mesmo smoke, com cada binário num container descartável
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
 ```
 
@@ -407,6 +468,12 @@ make interop-probes # sondas da ponte JVM; relatório em target/interop/relatori
 `make smoke` exige os serviços de `make up` e inicia seu próprio worker e seu
 próprio `padaria-tarefas`. Pare o worker manual antes de rodá-lo, pois ambos
 usam o mesmo grupo consumidor. O smoke também exige `jq`.
+
+`make docker-smoke` monta a imagem e passa ao smoke os links de
+`scripts/em-container/`, que executam cada binário com `docker compose run`.
+Ele recusa rodar com o worker ou as tarefas do perfil `app` ativos. Antes de
+começar, espera o grupo `padaria-worker` ficar sem consumidores; um worker
+ativo no host também o bloqueia.
 Para rodar só os testes do front: `npm --prefix frontend test`.
 
 ## Configuração
@@ -692,8 +759,11 @@ frontend/
   dist/                    JS e CSS gerados (fora do Git)
 test/padaria/              testes por área e verificador mínimo (sem clojure.test)
 interop/                   sondas dos limites da interop Java
-scripts/                   deps.sh, smoke.sh, interop-probes.sh e clojure-native-docker.sh
+scripts/                   deps.sh, smoke.sh, interop-probes.sh, clojure-native-docker.sh
+                           e em-container.sh (binário num container descartável)
 docker/compilador.Dockerfile  imagem do compilador: a publicada no GHCR mais o JDK 21
+docker/app.Dockerfile      imagem da aplicação: binários, jars e front sobre o JRE 21
+docker/app-entrypoint.sh   escolhe o binário, ajusta o classpath e sobe o socat do web
 db/init.sql                esquema e dados iniciais (as migrações completam o esquema)
 docs/assets/               marca do compilador e referência da sua origem
 ```

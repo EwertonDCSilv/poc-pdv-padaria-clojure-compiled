@@ -217,7 +217,9 @@ qualquer forma: dinheiro circula como string decimal.
   caminhos absolutos.
 - O classpath de `--jvm-classpath` fica embutido no binário com caminhos
   absolutos. Mover `lib/` ou o projeto exige recompilar, ou definir
-  `CLJN_JVM_CLASSPATH` na execução, que substitui o classpath gravado.
+  `CLJN_JVM_CLASSPATH` na execução, que substitui o classpath gravado. A
+  imagem da aplicação (`docker/app.Dockerfile`) usa o segundo caminho: o
+  ponto de entrada aponta `CLJN_JVM_CLASSPATH` para os jars de `/app/lib`.
 - O build da ponte exige um JDK (`javac` para a classe da ponte e os headers
   JNI), e a execução exige `JAVA_HOME` para localizar `libjvm`. O binário é
   nativo, mas cada processo que faz uma chamada Java carrega uma JVM inteira.
@@ -240,7 +242,11 @@ qualquer forma: dinheiro circula como string decimal.
   - o login calcula PBKDF2 (cerca de 80 ms);
   - com o Kafka fora do ar, cada publicação espera `max.block.ms` (5 s), e
     simular ou mudar status trava o servidor por esse tempo.
-- Escuta só em `127.0.0.1`, sem TLS.
+- Escuta só em `127.0.0.1`, sem TLS. Num container, essa porta não é
+  alcançável de fora, nem pelo `ports` do Compose. Contorno do modo container
+  (`docker/app-entrypoint.sh`): o web escuta em `127.0.0.1:8081`, e um
+  `socat` em `0.0.0.0:8080` repassa as conexões. O custo é um processo e um
+  salto a mais por requisição.
 - Responde com `connection: close` (sem keep-alive) e limita cada requisição
   a 64 KiB.
 - Os headers da resposta são um mapa com chaves keyword, então só cabe um
@@ -255,6 +261,12 @@ qualquer forma: dinheiro circula como string decimal.
   o processo com código 130 sem executar o `finally`. Os offsets do lote em
   andamento não são confirmados, o lote é reprocessado na execução seguinte, e
   a gravação idempotente absorve as repetições.
+- Em container, o `docker stop` manda SIGTERM, e o efeito é o mesmo: worker e
+  tarefas saem na hora, com código 143, enquanto o web sai com 0. Sem o
+  `close`, o consumidor não sai do grupo, e o Kafka só o remove quando a
+  sessão expira (45 s). Até lá, um worker novo não recebe partições. Um smoke
+  rodado logo após `make docker-down` falhou assim; `make docker-smoke`
+  agora espera o grupo ficar vazio.
 
 ## 10. Limitações da aplicação (escopo, não do compilador)
 

@@ -1,3 +1,31 @@
+# Aplicação em containers (perfil "app", `make docker-up`): web, worker e
+# tarefas rodam a imagem de docker/app.Dockerfile, que empacota os binários de
+# target/. Sem o perfil, `docker compose up` sobe só a infraestrutura.
+x-app-env: &app-env
+  DB_URL: jdbc:postgresql://postgres:5432/padaria
+  KAFKA_BOOTSTRAP: kafka:9092
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+
+x-app-deps: &app-deps
+  postgres:
+    condition: service_healthy
+  kafka:
+    condition: service_healthy
+  mailpit:
+    condition: service_healthy
+
+x-app: &app
+  image: randon-cljn-app
+  build:
+    context: .
+    dockerfile: docker/app.Dockerfile
+  profiles: [app]
+  init: true
+  restart: unless-stopped
+  environment: *app-env
+  depends_on: *app-deps
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -57,6 +85,42 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  # Painel: o binário escuta em 127.0.0.1:8081 dentro do container, e o socat
+  # do ponto de entrada publica a porta 8080. No host, 127.0.0.1:WEB_PORTA.
+  web:
+    <<: *app
+    command: ["padaria"]
+    environment:
+      <<: *app-env
+      PORT: "8081"
+      PORTA_PUBLICA: "8080"
+    ports:
+      - "127.0.0.1:${WEB_PORTA:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+
+  # Worker e tarefas esperam o web saudável: é ele que aplica as migrações.
+  worker:
+    <<: *app
+    command: ["padaria-worker"]
+    depends_on:
+      <<: *app-deps
+      web:
+        condition: service_healthy
+
+  tarefas:
+    <<: *app
+    command: ["padaria-tarefas"]
+    depends_on:
+      <<: *app-deps
+      web:
+        condition: service_healthy
 
 volumes:
   padaria-data:

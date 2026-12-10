@@ -37,16 +37,18 @@ compilar = mkdir -p target && $(CLJN) build $(1) -o $(2) --source-path src $(3) 
   --jvm-interop --jvm-classpath "$(CP)"
 
 KAFKA_TOPICS := docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
+KAFKA_GRUPOS := docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092
 TOPICOS := ifood.pedidos ifood.pedidos.dlq padaria.pedidos.status padaria.vendas padaria.encomendas
 N ?= 1
 
 .PHONY: help deps up down reset psql topics compilador build run worker tarefas sim sim-invalido \
-        test smoke check interop-probes clean frontend frontend-dev
+        test smoke check interop-probes clean frontend frontend-dev \
+        imagem docker-up docker-down docker-logs docker-sim docker-smoke
 
 help:
 	@echo "make deps            baixa os jars de deps.txt (confere SHA-1)"
 	@echo "make up              sobe PostgreSQL, Kafka e Mailpit (docker compose) e cria os tópicos"
-	@echo "make down            para os containers (mantém os dados)"
+	@echo "make down            para todos os containers, inclusive os da aplicação (mantém os dados)"
 	@echo "make reset           apaga os volumes, recria banco e tópicos"
 	@echo "make psql            psql dentro do container"
 	@echo "make compilador      prepara o compilador (imagem do GHCR + JDK) e mostra a versão"
@@ -63,6 +65,15 @@ help:
 	@echo "make smoke           ponta a ponta: HTTP + login + Kafka + worker + banco"
 	@echo "make check           test + smoke"
 	@echo "make interop-probes  sondas dos limites da interop Java (target/interop/)"
+	@echo ""
+	@echo "Aplicação em containers (perfil app do docker-compose.yml):"
+	@echo "make imagem          compila os binários e monta a imagem randon-cljn-app"
+	@echo "make docker-up       sobe infraestrutura, web, worker e tarefas; painel em"
+	@echo "                     http://127.0.0.1:8080 (WEB_PORTA muda a porta)"
+	@echo "make docker-logs     acompanha os logs de web, worker e tarefas"
+	@echo "make docker-sim N=5  publica N pedidos simulados a partir de um container"
+	@echo "make docker-down     para web, worker e tarefas (mantém a infraestrutura)"
+	@echo "make docker-smoke    o smoke com cada binário num container descartável"
 
 deps: $(DEPS)
 
@@ -75,10 +86,10 @@ up:
 	$(MAKE) topics
 
 down:
-	docker compose down
+	docker compose --profile app down
 
 reset:
-	docker compose down -v
+	docker compose --profile app down -v
 	$(MAKE) up
 
 psql:
@@ -144,6 +155,47 @@ smoke: build
 	scripts/smoke.sh $(WEB) $(WORKER) $(SIM) $(TAREFAS)
 
 check: test smoke
+
+# ---- Aplicação em containers. Os binários continuam vindo de `make build`
+# (imagem do compilador); docker/app.Dockerfile os empacota com um JRE 21.
+EM_CONTAINER := scripts/em-container
+APP := web worker tarefas
+
+imagem: build
+	docker compose --profile app build
+
+docker-up: imagem up
+	docker compose --profile app up -d --wait $(APP)
+	@echo "painel em http://127.0.0.1:$${WEB_PORTA:-8080}"
+
+docker-down:
+	docker compose --profile app rm --stop --force $(APP)
+
+docker-logs:
+	docker compose --profile app logs --follow $(APP)
+
+docker-sim:
+	$(EM_CONTAINER)/ifood-sim $(N)
+
+# Mesmo roteiro de `make smoke`, com os binários em containers descartáveis.
+# O worker e as tarefas do perfil app usariam o mesmo grupo consumidor e a
+# mesma outbox, então precisam estar parados. O worker não trata SIGTERM e não
+# sai do grupo ao parar: o Kafka só o remove quando a sessão expira (45 s).
+# Por isso o alvo espera o grupo padaria-worker ficar sem membros; se outro
+# worker (no host, por exemplo) estiver ativo, desiste em cerca de 90 s.
+docker-smoke: imagem
+	@if [ -n "$$(docker compose --profile app ps --quiet worker tarefas)" ]; then \
+	  echo "docker-smoke: pare o worker e as tarefas em container (make docker-down)" >&2; exit 1; \
+	fi
+	@for i in $$(seq 1 30); do \
+	  n=$$($(KAFKA_GRUPOS) --describe --group padaria-worker --members 2>/dev/null | grep -c '^padaria-worker ' || true); \
+	  [ "$$n" = 0 ] && break; \
+	  [ $$i = 1 ] && echo "docker-smoke: esperando o grupo padaria-worker ficar sem consumidores ($$n ativo(s))"; \
+	  [ $$i = 30 ] && { echo "docker-smoke: o grupo padaria-worker segue com consumidores; há um worker rodando?" >&2; exit 1; }; \
+	  sleep 2; \
+	done
+	scripts/smoke.sh $(EM_CONTAINER)/padaria $(EM_CONTAINER)/padaria-worker \
+	  $(EM_CONTAINER)/ifood-sim $(EM_CONTAINER)/padaria-tarefas
 
 interop-probes: $(DEPS)
 	CLJN=$(CLJN) scripts/interop-probes.sh
