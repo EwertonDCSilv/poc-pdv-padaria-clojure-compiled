@@ -2,6 +2,9 @@
 /target/
 /lib/
 
+# Planos e roadmaps locais, fora do versionamento.
+/external_plan/
+
 # Front estático e dependências npm; package-lock.json permanece versionado.
 node_modules/
 /frontend/dist/
