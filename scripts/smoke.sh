@@ -79,8 +79,8 @@ json() {
 # id_da_venda "303 /caixa/vendas/12?msg=..." -> 12
 id_do_destino() { sed -E 's#.*/([0-9]+)\?.*#\1#' <<<"$1"; }
 
-ultimo_pedido() {
-  pagina "${adm}" /pedidos | grep -oE 'href="/pedidos/[0-9]+"' | tr -dc '0-9\n' | sort -n | tail -1
+ultimo_pedido() { # vazio quando ainda não há pedidos (banco novo)
+  pagina "${adm}" /pedidos | { grep -oE 'href="/pedidos/[0-9]+"' || true; } | tr -dc '0-9\n' | sort -n | tail -1
 }
 
 echo "== acesso e sessão"
