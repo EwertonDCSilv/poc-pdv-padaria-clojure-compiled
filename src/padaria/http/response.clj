@@ -29,7 +29,7 @@
                     :headers {:content-type "application/json; charset=utf-8"}
                     :body (json/escrever {:pagina tela
                                           :usuario (when (:usuario req)
-                                                     (select-keys (:usuario req) [:id :nome :email :papel]))
+                                                     (select-keys (:usuario req) [:id :nome :email :papel :loja :terminal]))
                                           :dados dados})}
                    (html status (render-html)))]
     (assoc resposta :headers (assoc (:headers resposta) :vary "Accept" :cache-control "no-store"))))

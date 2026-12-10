@@ -6,13 +6,13 @@ construção deste projeto. Todos os casos foram observados em binários
 compilados. A seção 10 trata de outra coisa: decisões de escopo da própria
 aplicação.
 
-Desde 10/12/2026, o projeto compila com a imagem Docker publicada do commit
-`02a05af` do master (ver a seção 8). Entre `f699f62` e `02a05af`, só mudaram a
-publicação da imagem e o CI; o código do compilador é o mesmo.
-
-As sondas do núcleo da seção 6 foram repetidas em 09/12/2026 com um binário
-compilado de branches do leitor que ainda não estão no master. A única
-diferença foi a leitura de literais hexadecimais.
+Desde 10/12/2026, o projeto compila com a imagem Docker publicada do merge
+`eb27a75` do master (tag `sha-eb27a75`, ver a seção 8), que traz o reader
+novo. Com ela, os literais hexadecimais passaram a funcionar, e
+`padaria.pix` os usa. As outras limitações da seção 6 e as das seções 5 e 8
+foram sondadas de novo na mesma data e continuam iguais: `(set (keys m))`,
+comparação com três argumentos, operações de bits, `System/nanoTime` e `-o`
+relativo.
 
 As limitações da ponte estão detalhadas no épico
 [#593](https://github.com/EwertonDCSilv/clojure-compiler/issues/593) do compilador e nas suas sub-issues (#594 a #609). As
@@ -158,7 +158,9 @@ Funcionam: `Long/parseLong`, `Integer/parseInt`, `Double/parseDouble`,
 Contornos usados:
 
 - `clojure.string/join` no lugar de `String/join`;
-- `Instant/now` no lugar de `System/currentTimeMillis`;
+- `Instant/now` no lugar de `System/currentTimeMillis` e de `System/nanoTime`
+  (a latência de `/metrics` vem de `padaria.metricas/agora-us`, em
+  microssegundos);
 - `ThreadLocalRandom` para sorteios;
 - `(throw (ex-info …))` não capturado no lugar de `System/exit`, o que dá
   código de saída 1;
@@ -171,14 +173,15 @@ Issues: [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605) (me
 
 | Caso | Observado | Contorno |
 |---|---|---|
-| `(set coll)` | Se comporta como `hash-set`: `(set [1 2 2])` devolve `#{[1 2 2]}`. Issue [#609](https://github.com/EwertonDCSilv/clojure-compiler/issues/609) | `(into #{} coll)` |
+| `(set coll)` | Se comporta como `hash-set`: `(set [1 2 2])` devolve `#{[1 2 2]}`, e `(set (keys m))` devolve `#{(:a :b)}`. Issue [#609](https://github.com/EwertonDCSilv/clojure-compiler/issues/609) | `(into #{} coll)` |
 | `shuffle` | Não existe (E0101) | Fisher-Yates com `ThreadLocalRandom` (`padaria.ifood/embaralhar`) |
 | `(apply println …)` | E0100: `primitiva variádica println como valor ainda não é compilável` | `(println (str/join " " partes))` |
 | `format "%.2f"` | `format: diretiva não suportada %.` | `BigDecimal.setScale` e `NumberFormat` |
 | `clojure.test` | Não suportado | Verificador mínimo em `test/padaria/teste.clj` |
 | Operações de bits (`bit-and`, `bit-xor`, `bit-shift-left`) | Não existem (E0101). Issue [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) | XOR aritmético com `quot`/`mod` (`padaria.pix/xor`) |
 | `rem` | Não existe (E0101). Issue [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) | `mod` e `quot`, com operandos não negativos |
-| Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. O binário das branches do leitor já aceita (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)) | Constantes decimais, com o valor hexadecimal em comentário |
+| Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. **Resolvido** na imagem `sha-eb27a75` (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)): `0x1021`, octal `017` e `\u00e9` são lidos como na JVM | Nenhum: `padaria.pix` usa `0x1021` e `0xFFFF` |
+| Comparação com 3 ou mais argumentos (`(<= 0 h 23)`) | E0105 `aridade inválida para primitiva (3 args)` | Duas comparações com `and` (`padaria.model.promocao`) |
 | Transdutores | `transduce` e `sequence` não existem (E0101). `(into [] (map inc) xs)` dá E0103 `aridade errada ao chamar into: recebeu 3`. Issue [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) | `(into #{} (map f xs))`, `mapv` e `reduce` |
 | `parse-long`, `parse-double` | Não existem (E0101). Issue [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) | `Long/parseLong` dentro de `try` |
 | `frequencies`, `update-vals`, `update-keys`, `not-empty`, `partition-all`, `iterate`, `cycle`, `keep-indexed`, `max-key`, `tree-seq`, `trampoline`, `run!`, `rand-nth`, `random-uuid`, `abs` | Não existem (E0101). Issues [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547) e [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554) | `reduce`, `group-by`, `loop`/`recur`, `doseq` e `(when (seq x) x)` |
@@ -219,7 +222,8 @@ qualquer forma: dinheiro circula como string decimal.
   absolutos. Mover `lib/` ou o projeto exige recompilar, ou definir
   `CLJN_JVM_CLASSPATH` na execução, que substitui o classpath gravado. A
   imagem da aplicação (`docker/app.Dockerfile`) usa o segundo caminho: o
-  ponto de entrada aponta `CLJN_JVM_CLASSPATH` para os jars de `/app/lib`.
+  ponto de entrada aponta `CLJN_JVM_CLASSPATH` para os jars de `/app/lib`, na ordem de
+  `deps.txt`: versões antigas que continuem em `lib/` ficam de fora.
 - O build da ponte exige um JDK (`javac` para a classe da ponte e os headers
   JNI), e a execução exige `JAVA_HOME` para localizar `libjvm`. O binário é
   nativo, mas cada processo que faz uma chamada Java carrega uma JVM inteira.

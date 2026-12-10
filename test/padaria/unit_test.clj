@@ -10,6 +10,7 @@
             [padaria.http-test :as http-test]
             [padaria.pedidos-test :as pedidos-test]
             [padaria.produtos-test :as produtos-test]
+            [padaria.rede-test :as rede-test]
             [padaria.teste :refer [concluir]]
             [padaria.usuarios-test :as usuarios-test]))
 
@@ -20,6 +21,7 @@
 (caixa-test/testar)
 (encomendas-test/testar)
 (gestao-test/testar)
+(rede-test/testar)
 
 (let [falhas (concluir)]
   (when (pos? falhas)

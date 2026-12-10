@@ -6,14 +6,20 @@
 ;; handles opacos; números e strings são copiados na fronteira.
 ;;
 ;; O adaptador expõe só dados Clojure: linhas como mapas com chaves keyword.
-;; Inteiros SQL viram longs; os demais tipos chegam como string (NUMERIC,
-;; TIMESTAMPTZ, ...), para não vazar handles BigDecimal/Timestamp para cima.
+;; Inteiros SQL viram longs e BOOLEAN vira true/false; os demais tipos chegam
+;; como string (NUMERIC, TIMESTAMPTZ, ...), para não vazar handles
+;; BigDecimal/Timestamp para cima.
 (ns padaria.db.postgres
   (:import (java.sql DriverManager SQLException)))
 
 (def ^:private tipos-inteiros
   "Códigos java.sql.Types lidos com getLong: SMALLINT, INTEGER e BIGINT."
   #{5 4 -5})
+
+(def ^:private tipos-booleanos
+  "Códigos java.sql.Types lidos com getBoolean: BOOLEAN e BIT (o pgjdbc
+  descreve boolean como BIT)."
+  #{16 -7})
 
 (defn criar
   "Cria o descritor do banco a partir de `config` (:db-url :db-user
@@ -72,10 +78,12 @@
 (defn- ler-valor
   "Valor da coluna `i` da linha atual de `rs`; nil para SQL NULL."
   [rs i tipo]
-  (if (contains? tipos-inteiros tipo)
-    (let [v (.getLong rs i)]
-      (if (.wasNull rs) nil v))
-    (.getString rs i)))
+  (cond
+    (contains? tipos-inteiros tipo) (let [v (.getLong rs i)]
+                                      (if (.wasNull rs) nil v))
+    (contains? tipos-booleanos tipo) (let [v (.getBoolean rs i)]
+                                       (if (.wasNull rs) nil v))
+    :else (.getString rs i)))
 
 (defn- ler-linha
   "Mapa coluna->valor da linha atual de `rs`."

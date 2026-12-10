@@ -26,12 +26,18 @@
 
 (defn rotear
   "Primeira rota de `rotas` que casa com `metodo` e `uri`:
-  {:handler f :params {...} :acesso a}, ou nil."
+  {:handler f :params {...} :acesso a :padrao p}, ou nil. O padrão serve de
+  rótulo de rota nas métricas."
   [rotas metodo uri]
   (let [segs (segmentos uri)]
     (loop [rs rotas]
       (when-let [[m padrao handler acesso] (first rs)]
         (let [params (when (= m metodo) (casar padrao segs))]
           (if params
-            {:handler handler :params params :acesso acesso}
+            {:handler handler :params params :acesso acesso :padrao padrao}
             (recur (rest rs))))))))
+
+(defn rotulo
+  "Padrão de rota como texto: [\"caixa\" \"vendas\" :id] -> \"/caixa/vendas/:id\"."
+  [padrao]
+  (str "/" (str/join "/" (map str padrao))))

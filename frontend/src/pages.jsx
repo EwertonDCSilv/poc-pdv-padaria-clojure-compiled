@@ -1,6 +1,8 @@
 import React from 'react';
 import { admin, dataHora, Field, Heading, moeda, Panel, Remove, Status, Table } from './ui.jsx';
-import { Caixa, CaixaFechado, CaixaFechamento, CaixaResumo, Venda } from './caixa.jsx';
+import { Caixa, CaixaFechado, CaixaFechamento, CaixaResumo, CaixaTerminal, Venda } from './caixa.jsx';
+import { Lojas } from './lojas.jsx';
+import { Promocoes } from './promocoes.jsx';
 import { Encomenda, EncomendaForm, Encomendas } from './encomendas.jsx';
 import { Auditoria, Conta, Painel, Relatorios } from './gestao.jsx';
 
@@ -16,6 +18,9 @@ export function titleOf({ pagina, dados }) {
     case 'pedido': return `Pedido #${dados.pedido.codigo}`;
     case 'painel': return 'Painel';
     case 'caixa': case 'caixa-fechado': return 'Caixa';
+    case 'caixa-terminal': return 'Escolher terminal';
+    case 'lojas': return 'Lojas';
+    case 'promocoes': return 'Promoções';
     case 'venda': return `Venda #${dados.venda.id}`;
     case 'caixa-fechamento': return 'Fechar caixa';
     case 'caixa-resumo': return `Caixa #${dados.caixa.id}`;
@@ -94,7 +99,7 @@ function Order({ dados: { pedido: p } }) {
 }
 
 export function Page({ page }) {
-  const pages = { login: Login, produtos: Products, produto: Product, 'produto-form': ProductForm, usuarios: Users, 'usuario-form': UserForm, pedidos: Orders, pedido: Order, painel: Painel, caixa: Caixa, 'caixa-fechado': CaixaFechado, venda: Venda, 'caixa-fechamento': CaixaFechamento, 'caixa-resumo': CaixaResumo, encomendas: Encomendas, encomenda: Encomenda, 'encomenda-form': EncomendaForm, relatorios: Relatorios, auditoria: Auditoria, conta: Conta };
+  const pages = { login: Login, produtos: Products, produto: Product, 'produto-form': ProductForm, usuarios: Users, 'usuario-form': UserForm, pedidos: Orders, pedido: Order, painel: Painel, caixa: Caixa, 'caixa-fechado': CaixaFechado, venda: Venda, 'caixa-fechamento': CaixaFechamento, 'caixa-resumo': CaixaResumo, 'caixa-terminal': CaixaTerminal, lojas: Lojas, promocoes: Promocoes, encomendas: Encomendas, encomenda: Encomenda, 'encomenda-form': EncomendaForm, relatorios: Relatorios, auditoria: Auditoria, conta: Conta };
   const Component = pages[page.pagina];
   const warning = page.dados.alerta || ['sem-kafka', 'conflito', 'proprio'].includes(page.dados.msg);
   return <>{page.dados.mensagem && <p role="status" className={warning ? 'alerta' : 'flash'}>{page.dados.mensagem}</p>}{Component ? <Component {...page}/> : <><Heading title={titleOf(page)}/><p>{page.pagina === 'proibido' ? 'Esta ação exige o papel de administrador.' : 'A página que você procurou não foi encontrada.'}</p><a className="btn sec" href="/painel">Voltar para o painel</a></>}</>;

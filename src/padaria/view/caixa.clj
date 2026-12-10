@@ -26,12 +26,26 @@
                  vendas)
             "Nenhuma venda neste caixa ainda."))
 
+(defn terminais
+  "Escolha do terminal (caixa físico) deste PDV."
+  [usuario {:keys [terminais mensagem alerta]}]
+  (pagina usuario "Escolher terminal"
+          (str (c/aviso mensagem alerta)
+               (c/cabecalho "Em qual terminal você está?" "Cada terminal tem o próprio caixa e a própria gaveta.")
+               (c/tabela ["LOJA" "TERMINAL" "SITUAÇÃO" ""]
+                         (map (fn [t] [(h (:loja t)) (h (:nome t)) (if (:caixa_aberto t) "caixa aberto" "caixa fechado")
+                                       (c/form-post "/caixa/terminal"
+                                                    (str (c/oculto "terminal_id" (:id t)) (c/botao "Usar este terminal")))])
+                              terminais)
+                         "Nenhum terminal ativo. Um administrador cadastra terminais em Lojas."))))
+
 (defn fechado
   "Caixa fechado: abertura e últimos fechamentos."
-  [usuario {:keys [historico mensagem alerta]}]
+  [usuario {:keys [terminal historico mensagem alerta]}]
   (pagina usuario "Caixa"
           (str (c/aviso mensagem alerta)
-               (c/cabecalho "Caixa fechado" "Abra o caixa com o fundo de troco para começar a vender.")
+               (c/cabecalho "Caixa fechado" (str (:loja terminal) " · " (:nome terminal)
+                                                 ". Abra o caixa com o fundo de troco para começar a vender."))
                (c/form-post "/caixa/abrir"
                             (str (c/campo {:nome "fundo" :rotulo "Fundo de troco (R$)" :valor "100,00" :attrs "inputmode=\"decimal\""})
                                  "<p>" (c/botao "Abrir caixa") "</p>")
@@ -58,7 +72,8 @@
   [usuario {:keys [caixa produtos formas conferencia vendas campos erros mensagem alerta]}]
   (pagina usuario "Caixa"
           (str (c/aviso mensagem alerta)
-               (c/cabecalho (str "Caixa #" (:id caixa)) (str "Aberto por " (:aberto_por caixa) "."))
+               (c/cabecalho (str "Caixa #" (:id caixa))
+                            (str (:loja caixa) " · " (:terminal caixa) " · aberto por " (:aberto_por caixa) "."))
                (c/form-post "/caixa/vendas"
                             (str (c/aviso (:itens erros) true)
                                  (c/tabela ["PRODUTO" "PREÇO" "ESTOQUE" "QTD."] (map #(linha-produto campos %) produtos))
@@ -67,6 +82,8 @@
                                              :opcoes (map (fn [f] [(:valor f) (:rotulo f)]) formas)})
                                  (c/campo {:nome "recebido" :rotulo "Valor recebido em dinheiro (R$)" :valor (:recebido campos)
                                            :erro (:recebido erros) :attrs "inputmode=\"decimal\""})
+                                 (c/campo {:nome "cpf" :rotulo "CPF na nota (opcional)" :valor (:cpf campos)
+                                           :erro (:cpf erros) :attrs "inputmode=\"numeric\""})
                                  "<p>" (c/botao "Registrar venda") "</p>")
                             nil "form-card")
                (c/painel "Caixa agora" (conferencia-html conferencia))
@@ -95,11 +112,17 @@
                  "<h2>Venda #" (:id v) " " (c/tag (:status v)) "</h2>"
                  "<div class=\"detail-card\"><p><strong>Data:</strong> " (c/data-hora (:criado_em v))
                  "<br><strong>Operador:</strong> " (h (:operador v))
-                 "<br><strong>Forma:</strong> " (h (:forma_nome v)) "</p></div>"
+                 "<br><strong>Loja:</strong> " (h (:loja v))
+                 "<br><strong>Forma:</strong> " (h (:forma_nome v))
+                 (if (str/blank? (:cpf_nota v)) "" (str "<br><strong>CPF na nota:</strong> " (h (:cpf_nota v))))
+                 "</p></div>"
                  (c/tabela ["ITEM" "QTD." "UNITÁRIO" "TOTAL"]
-                           (concat (map (fn [i] [(h (:nome i)) (str (:quantidade i)) (c/moeda (:preco_unitario i)) (c/moeda (:total i))])
+                           (concat (map (fn [i] [(str (h (:nome i)) (if (:promocao i) (str "<br><small>" (h (:promocao i)) ": − "
+                                                                                           (c/moeda (:desconto i)) "</small>") ""))
+                                                 (str (:quantidade i)) (c/moeda (:preco_unitario i)) (c/moeda (:total i))])
                                         (:itens v))
                                    [["Subtotal" "" "" (c/moeda (:subtotal v))]
+                                    ["Promoções" "" "" (str "− " (c/moeda (:desconto_promocoes v)))]
                                     ["Desconto" "" "" (str "− " (c/moeda (:desconto v)))]
                                     ["<strong>Total</strong>" "" "" (str "<strong>" (c/moeda (:total v)) "</strong>")]]
                                    (when (:recebido v)

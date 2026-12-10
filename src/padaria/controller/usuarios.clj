@@ -31,17 +31,32 @@
   [req]
   (pagina-login req 200 {:proximo (get-in req [:query :proximo] "/painel")}))
 
+(defn- bloqueado
+  "POST /login com o e-mail bloqueado: 429 sem conferir a senha."
+  [req email proximo]
+  (aud/registrar! (:db req) nil "sessao.bloqueada" nil nil (str "e-mail " email))
+  (pagina-login req 429 {:email email :proximo proximo
+                         :erro (str "Muitas tentativas para este e-mail. Aguarde "
+                                    repo/minutos-bloqueio " minutos e tente de novo.")}))
+
 (defn login
-  "POST /login — confere a senha (PBKDF2) e abre a sessão por cookie."
+  "POST /login — confere a senha (PBKDF2) e abre a sessão por cookie. Depois
+  de `repo/limite-falhas` senhas erradas para o mesmo e-mail, recusa com 429
+  por `repo/minutos-bloqueio` minutos, sem calcular o PBKDF2."
   [req]
-  (let [{:keys [email senha proximo]} (:form req)
-        u (repo/autenticar (:db req) (str email) (str senha))]
-    (if u
-      (do (aud/registrar! (:db req) u "sessao.login" "usuario" (:id u) nil)
-          (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
-                           cookie-sessao (repo/abrir-sessao! (:db req) (:id u)) duracao-sessao))
-      (do (aud/registrar! (:db req) nil "sessao.falha" nil nil (str "e-mail " email))
-          (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."})))))
+  (let [{:keys [senha proximo]} (:form req)
+        email (str/trim (str (get-in req [:form :email])))
+        db (:db req)]
+    (if (>= (repo/falhas-recentes db email) repo/limite-falhas)
+      (bloqueado req email proximo)
+      (if-let [u (repo/autenticar db email (str senha))]
+        (do (repo/limpar-falhas! db email)
+            (aud/registrar! db u "sessao.login" "usuario" (:id u) nil)
+            (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
+                             cookie-sessao (repo/abrir-sessao! db (:id u)) duracao-sessao))
+        (do (repo/registrar-falha! db email)
+            (aud/registrar! db nil "sessao.falha" nil nil (str "e-mail " email))
+            (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."}))))))
 
 (defn logout
   "POST /logout"

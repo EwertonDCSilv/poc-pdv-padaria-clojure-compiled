@@ -17,8 +17,11 @@
                [:post ["produtos" :id "excluir"] :excluir :admin]
                [:post ["produtos" :id] :atualizar]]]
     (verificar "literal vence captura pela ordem" :novo (:handler (router/rotear rotas :get "/produtos/novo")))
-    (verificar "rota devolve o nível de acesso" {:handler :excluir :params {:id "7"} :acesso :admin}
+    (verificar "rota devolve o nível de acesso e o padrão" {:handler :excluir :params {:id "7"} :acesso :admin
+                                                            :padrao ["produtos" :id "excluir"]}
                (router/rotear rotas :post "/produtos/7/excluir"))
+    (verificar "padrão vira rótulo de métrica" "/produtos/:id/excluir"
+               (router/rotulo ["produtos" :id "excluir"]))
     (verificar "rota sem acesso declarado devolve nil" [:atualizar nil]
                ((juxt :handler :acesso) (router/rotear rotas :post "/produtos/7")))
     (verificar "rota inexistente" nil (router/rotear rotas :delete "/produtos/7"))))

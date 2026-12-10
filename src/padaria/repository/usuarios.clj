@@ -53,13 +53,47 @@
     token))
 
 (defn usuario-da-sessao
-  "Usuário dono do token de sessão válido, ou nil."
+  "Usuário dono do token de sessão válido, ou nil. Traz também o terminal do
+  PDV escolhido na sessão (:terminal_id, :terminal, :loja_id, :loja), nil
+  quando não há escolha ou o terminal foi desativado."
   [db token]
   (when (and token (re-matches #"[0-9a-f]{64}" token))
-    (pg/consultar-um db (str "SELECT u.id, u.nome, u.email, u.papel FROM sessoes s"
+    (pg/consultar-um db (str "SELECT u.id, u.nome, u.email, u.papel, t.id AS terminal_id, t.nome AS terminal,"
+                             " l.id AS loja_id, l.nome AS loja FROM sessoes s"
                              " JOIN usuarios u ON u.id = s.usuario_id"
+                             " LEFT JOIN terminais t ON t.id = s.terminal_id AND t.ativo"
+                             " LEFT JOIN lojas l ON l.id = t.loja_id"
                              " WHERE s.token = ? AND s.expira_em > now()")
                      [token])))
+
+(defn escolher-terminal!
+  "Grava o terminal do PDV da sessão `token`."
+  [db token terminal-id]
+  (pg/executar! db "UPDATE sessoes SET terminal_id = ? WHERE token = ?" [terminal-id (str token)]))
+
+(def limite-falhas
+  "Senhas erradas seguidas que bloqueiam um e-mail por `minutos-bloqueio`."
+  5)
+
+(def minutos-bloqueio 15)
+
+(defn falhas-recentes
+  "Senhas erradas para `email` nos últimos `minutos-bloqueio` minutos."
+  [db email]
+  (:n (pg/consultar-um db (str "SELECT COUNT(*) AS n FROM login_falhas WHERE lower(email) = lower(?)"
+                               " AND criado_em > now() - make_interval(mins => ?::int)")
+                       [email minutos-bloqueio])))
+
+(defn registrar-falha!
+  "Conta uma senha errada para `email` e descarta falhas com mais de um dia."
+  [db email]
+  (pg/executar! db "DELETE FROM login_falhas WHERE criado_em < now() - interval '1 day'" [])
+  (pg/executar! db "INSERT INTO login_falhas (email) VALUES (?)" [email]))
+
+(defn limpar-falhas!
+  "Zera as falhas de `email` depois de um login certo."
+  [db email]
+  (pg/executar! db "DELETE FROM login_falhas WHERE lower(email) = lower(?)" [email]))
 
 (defn fechar-sessao!
   [db token]

@@ -14,6 +14,7 @@
             [padaria.repository.caixa :as caixa]
             [padaria.repository.encomendas :as encomendas]
             [padaria.repository.estoque :as estoque]
+            [padaria.repository.lojas :as lojas]
             [padaria.repository.outbox :as outbox]
             [padaria.repository.relatorios :as rel]
             [padaria.repository.usuarios :as repo-usuarios]
@@ -45,7 +46,9 @@
                :balcao balcao
                :ifood ifood
                :indicadores (relatorio/indicadores balcao ifood)
-               :caixa (caixa/aberto db)
+               :caixa (when-let [t (:terminal_id (:usuario req))] (caixa/aberto db t))
+               :caixas_abertos (caixa/abertos db)
+               :lojas (lojas/vendas-hoje db)
                :pedidos_em_andamento (rel/pedidos-em-andamento db)
                :encomendas_hoje (encomendas/do-dia db hoje)
                :encomendas_amanha (encomendas/do-dia db (formato/somar-dias hoje 1))

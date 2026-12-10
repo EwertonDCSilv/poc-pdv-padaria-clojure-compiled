@@ -3,9 +3,10 @@
 # docker-compose: controle de acesso, login/logout por cookie, papéis, CRUD de
 # produtos, administração de usuários, pedido simulado do iFood -> Kafka ->
 # worker -> banco, transições de status e DLQ; caixa (PDV) com dinheiro, PIX,
-# cancelamentos, sangria e fechamento; livro de estoque; encomendas;
-# relatórios/CSV; auditoria; e o binário de tarefas entregando a outbox
-# (Kafka + e-mail conferido na API do Mailpit).
+# cancelamentos, sangria e fechamento; promoções e CPF na nota; lojas e
+# terminais; /ready, /metrics e o limite de tentativas de login; livro de
+# estoque; encomendas; relatórios/CSV; auditoria; e o binário de tarefas
+# entregando a outbox (Kafka + e-mail conferido na API do Mailpit).
 #
 # Uso: scripts/smoke.sh WEB WORKER SIMULADOR TAREFAS
 # O web sobe numa porta própria (SMOKE_PORT, padrão 18181) e recebe SIGTERM no
@@ -84,6 +85,25 @@ json() {
 # id_da_venda "303 /caixa/vendas/12?msg=..." -> 12
 id_do_destino() { sed -E 's#.*/([0-9]+)\?.*#\1#' <<<"$1"; }
 
+# cnpj_valido 8+4 DÍGITOS -> CNPJ de 14 dígitos com os verificadores (módulo 11)
+cnpj_valido() {
+  local d="$1" pesos soma i dv
+  for pesos in "5 4 3 2 9 8 7 6 5 4 3 2" "6 5 4 3 2 9 8 7 6 5 4 3 2"; do
+    soma=0; i=0
+    for w in ${pesos}; do soma=$((soma + ${d:i:1} * w)); i=$((i + 1)); done
+    dv=$((soma % 11 < 2 ? 0 : 11 - soma % 11)); d="${d}${dv}"
+  done
+  echo "${d}"
+}
+
+# abrir_no_terminal COOKIES: se o PDV pedir o terminal, escolhe o primeiro ativo
+abrir_no_terminal() {
+  if [[ "$(req "$1" GET /caixa)" == "303 /caixa/terminal" ]]; then
+    local t; t="$(json "$1" /caixa/terminal '.dados.terminais[0].id')"
+    esperar "escolher terminal" "303 /caixa?msg=terminal" "$(req "$1" POST /caixa/terminal "terminal_id=${t}")"
+  fi
+}
+
 ultimo_pedido() { # vazio quando ainda não há pedidos (banco novo)
   pagina "${adm}" /pedidos | { grep -oE 'href="/pedidos/[0-9]+"' || true; } | tr -dc '0-9\n' | sort -n | tail -1
 }
@@ -101,6 +121,21 @@ esperar "cookie HttpOnly gravado" 1 "$(grep -c '^#HttpOnly_127.0.0.1.*padaria_se
 forjado="padaria_sessao=$(printf 'a%.0s' {1..64})"
 esperar "token forjado é ignorado" 303 \
   "$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: ${forjado}" "${base}/produtos")"
+bloqueio="bloqueio-$$@padaria.local"
+for _ in 1 2 3 4 5; do login "${tmp}/bloqueio.cookies" "${bloqueio}" errada >/dev/null; done
+esperar "6ª tentativa do mesmo e-mail é bloqueada" 429 "$(login "${tmp}/bloqueio.cookies" "${bloqueio}" errada)"
+esperar "bloqueio não afeta outro e-mail" 401 "$(login "${tmp}/bloqueio.cookies" "outro-$$@padaria.local" errada)"
+
+echo "== prontidão e métricas"
+esperar "ready com banco e esquema" "pronto ok true" \
+  "$(curl -s "${base}/ready" | jq -r '"\(.status) \(.banco) \(.esquema == .esquema_esperado)"')"
+metricas="$(curl -s "${base}/metrics")"
+esperar "metrics: contador por rota, método e status" 1 \
+  "$(grep -c '^padaria_http_requisicoes_total{rota="/login",metodo="post",status="429"} 1$' <<<"${metricas}")"
+esperar "metrics: histograma de duração" 1 "$(grep -c '^padaria_http_duracao_segundos_bucket{le="+Inf"} ' <<<"${metricas}")"
+esperar "metrics: banco disponível" "padaria_banco_disponivel 1" "$(grep '^padaria_banco_disponivel ' <<<"${metricas}")"
+esperar "metrics: rota com parâmetro vira padrão" 1 \
+  "$(pelo_menos_um "$(grep -c 'rota="/produtos/:id"' <<<"${metricas}")")"
 
 echo "== produtos (admin)"
 nome_url="Smoke+$$+%3Ci%3Eteste%3C%2Fi%3E"
@@ -167,6 +202,7 @@ estoque() { json "${adm}" "/produtos/${produto}" '.dados.produto.estoque'; }
 esperar "estoque inicial entra no livro" "entrada 10" \
   "$(json "${adm}" "/produtos/${produto}" '.dados.movimentos[0] | "\(.tipo) \(.quantidade)"')"
 abriu=0
+abrir_no_terminal "${atd}"
 if [[ "$(json "${atd}" /caixa '.pagina')" == "caixa-fechado" ]]; then
   esperar "abrir caixa" "303 /caixa?msg=aberto" "$(req "${atd}" POST /caixa/abrir 'fundo=100%2C00')"
   abriu=1
@@ -196,6 +232,28 @@ esperar "admin cancela venda paga" "303 /caixa/vendas/${dinheiro}?msg=cancelada"
 esperar "cancelar de novo é conflito" "303 /caixa/vendas/${dinheiro}?msg=conflito" \
   "$(req "${adm}" POST "/caixa/vendas/${dinheiro}/cancelar")"
 esperar "cancelamentos devolvem o estoque" 10 "$(estoque)"
+esperar "criar produto da promoção" "303 /produtos?msg=criado" \
+  "$(req "${adm}" POST /produtos "nome=Promo+Smoke+$$&categoria=Doces&preco=4%2C00&estoque=10")"
+promo_produto="$(json "${adm}" "/produtos?q=Promo+Smoke+$$" '.dados.produtos[0].id')"
+esperar "atendente não gerencia promoções" 403 "$(codigo "${atd}" GET /promocoes)"
+esperar "promoção inválida" 422 "$(codigo "${adm}" POST /promocoes "nome=X&tipo=leve_pague&produto_id=${promo_produto}&leve=2&pague=2")"
+esperar "criar leve 3 pague 2" "303 /promocoes?msg=criada" \
+  "$(req "${adm}" POST /promocoes "nome=Leve+3+Smoke+$$&tipo=leve_pague&produto_id=${promo_produto}&leve=3&pague=2")"
+promo="$(json "${adm}" /promocoes "[.dados.promocoes[] | select(.nome == \"Leve 3 Smoke $$\")][0].id")"
+esperar "PDV recebe a regra da promoção" "Leve 3, pague 2" \
+  "$(json "${atd}" /caixa "[.dados.promocoes[] | select(.id == ${promo})][0].regra")"
+esperar "CPF inválido na nota" 422 "$(codigo "${atd}" POST /caixa/vendas "q_${promo_produto}=3&forma=debito&cpf=111.111.111-11")"
+r="$(req "${atd}" POST /caixa/vendas "q_${promo_produto}=3&forma=debito&cpf=529.982.247-25")"
+promo_venda="$(id_do_destino "${r}")"
+esperar "venda com promoção e CPF" "303 /caixa/vendas/${promo_venda}?msg=registrada" "${r}"
+esperar "leve 3 pague 2 desconta uma unidade" "12.00 4.00 8.00 ***.982.247-** Leve 3 Smoke $$" \
+  "$(json "${atd}" "/caixa/vendas/${promo_venda}" '.dados.venda | "\(.subtotal) \(.desconto_promocoes) \(.total) \(.cpf_nota) \(.itens[0].promocao)"')"
+esperar "CPF completo não vai ao JSON" null "$(json "${atd}" "/caixa/vendas/${promo_venda}" '.dados.venda.cpf')"
+esperar "desativar promoção" "303 /promocoes?msg=desativada" "$(req "${adm}" POST "/promocoes/${promo}/alternar")"
+r="$(req "${atd}" POST /caixa/vendas "q_${promo_produto}=3&forma=debito")"
+esperar "sem promoção, preço cheio" "12.00 0.00" \
+  "$(json "${atd}" "/caixa/vendas/$(id_do_destino "${r}")" '.dados.venda | "\(.total) \(.desconto_promocoes)"')"
+
 esperar "sangria" "303 /caixa?msg=sangria" "$(req "${atd}" POST /caixa/movimentos 'tipo=sangria&valor=5&motivo=smoke')"
 esperar "sangria sem motivo" "303 /caixa?msg=movimento-invalido" "$(req "${atd}" POST /caixa/movimentos 'tipo=sangria&valor=5')"
 if [[ "${abriu}" == 1 ]]; then
@@ -204,6 +262,38 @@ if [[ "${abriu}" == 1 ]]; then
   esperar "fechar caixa" "303 /caixa/${caixa}?msg=fechado" "$(req "${atd}" POST /caixa/fechar 'contado=94%2C50')"
   esperar "diferença do fechamento" "-0.50" "$(json "${atd}" "/caixa/${caixa}" '.dados.conferencia.diferenca')"
 fi
+
+echo "== lojas e terminais"
+loja_nome="Loja Smoke $$"
+cnpj="$(cnpj_valido "112223330$(printf '%03d' $(($$ % 1000)))")"
+esperar "atendente não vê lojas" 403 "$(codigo "${atd}" GET /lojas)"
+esperar "CNPJ inválido" 422 "$(codigo "${adm}" POST /lojas "nome=X+$$&cnpj=11.222.333%2F0001-00")"
+esperar "criar loja" "303 /lojas?msg=loja" "$(req "${adm}" POST /lojas "nome=Loja+Smoke+$$&cnpj=${cnpj}&cidade=Campinas")"
+loja="$(json "${adm}" /lojas "[.dados.lojas[] | select(.nome == \"${loja_nome}\")][0].id")"
+esperar "CNPJ formatado" "${cnpj:0:2}.${cnpj:2:3}.${cnpj:5:3}/${cnpj:8:4}-${cnpj:12:2}" \
+  "$(json "${adm}" /lojas "[.dados.lojas[] | select(.id == ${loja})][0].cnpj_formatado")"
+esperar "nome de loja repetido" 422 "$(codigo "${adm}" POST /lojas "nome=loja+smoke+$$")"
+esperar "criar terminal" "303 /lojas?msg=terminal" "$(req "${adm}" POST "/lojas/${loja}/terminais" 'nome=Balc%C3%A3o+2')"
+esperar "terminal repetido" "303 /lojas?msg=terminal-repetido" "$(req "${adm}" POST "/lojas/${loja}/terminais" 'nome=balc%C3%A3o+2')"
+term="$(json "${adm}" /lojas "[.dados.lojas[] | select(.id == ${loja})][0].terminais[0].id")"
+atd2="${tmp}/atendente2.cookies"
+esperar "segunda sessão do atendente" 303 "$(login "${atd2}" "${email}" atende123)"
+esperar "com vários terminais, o PDV pergunta qual" "303 /caixa/terminal" "$(req "${atd2}" GET /caixa)"
+esperar "terminal inexistente" "303 /caixa/terminal?msg=terminal-invalido" "$(req "${atd2}" POST /caixa/terminal 'terminal_id=999999999')"
+esperar "escolher o terminal da loja nova" "303 /caixa?msg=terminal" "$(req "${atd2}" POST /caixa/terminal "terminal_id=${term}")"
+esperar "o terminal novo começa fechado" caixa-fechado "$(json "${atd2}" /caixa '.pagina')"
+esperar "abrir caixa no terminal novo" "303 /caixa?msg=aberto" "$(req "${atd2}" POST /caixa/abrir 'fundo=20')"
+r="$(req "${atd2}" POST /caixa/vendas "q_${promo_produto}=1&forma=credito")"
+esperar "venda é da loja do terminal" "${loja_nome}" "$(json "${atd2}" "/caixa/vendas/$(id_do_destino "${r}")" '.dados.venda.loja')"
+esperar "painel mostra a loja" "${loja_nome} 1 4.00" \
+  "$(json "${adm}" /painel "[.dados.lojas[] | select(.loja == \"${loja_nome}\")][0] | \"\(.loja) \(.n) \(.total)\"")"
+esperar "caixas abertos na rede" 1 "$(pelo_menos_um "$(json "${adm}" /painel '.dados.caixas_abertos')")"
+esperar "não desativa terminal com caixa aberto" "303 /lojas?msg=com-caixa" "$(req "${adm}" POST "/terminais/${term}/desativar")"
+caixa2="$(json "${atd2}" /caixa/fechamento '.dados.caixa.id')"
+esperar "fechar o caixa do terminal novo" "303 /caixa/${caixa2}?msg=fechado" "$(req "${atd2}" POST /caixa/fechar 'contado=20')"
+esperar "desativar terminal" "303 /lojas?msg=desativado" "$(req "${adm}" POST "/terminais/${term}/desativar")"
+esperar "terminal desativado sai da escolha" 0 \
+  "$(json "${atd2}" /caixa/terminal "[.dados.terminais[] | select(.id == ${term})] | length")"
 
 echo "== livro de estoque"
 esperar "lançar perda" "303 /produtos/${produto}?msg=movimentado" \
@@ -249,6 +339,7 @@ emails="$(curl -s "${mailpit}/search?query=to:${cliente_email}" | jq -r '[.messa
 esperar "e-mails ao cliente no Mailpit" \
   "Encomenda #${enc} confirmada|Lembrete: retirada da encomenda #${enc}|Sua encomenda #${enc} está pronta" "${emails}"
 esperar "excluir produto do PDV" 303 "$(codigo "${adm}" POST "/produtos/${produto}/excluir")"
+esperar "excluir produto da promoção" 303 "$(codigo "${adm}" POST "/produtos/${promo_produto}/excluir")"
 
 echo "== limpeza e logout"
 esperar "excluir atendente" "303 /usuarios?msg=excluido" "$(req "${adm}" POST "/usuarios/${uid}/excluir")"

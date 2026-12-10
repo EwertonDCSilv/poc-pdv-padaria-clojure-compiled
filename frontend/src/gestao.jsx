@@ -15,7 +15,8 @@ export function Painel({ dados: d, usuario }) {
     <Stats items={[['Vendido hoje', moeda(i.faturamento), 'Balcão + iFood'], ['Vendas no balcão', d.balcao.vendas, `Ticket médio ${moeda(i.ticket_medio)}`], ['Pedidos iFood', d.ifood.pedidos, `${d.pedidos_em_andamento} em andamento`]]}/>
     <div className="two-columns">
       <div>
-        <Panel title="Caixa" action={<a className="btn" href="/caixa">{d.caixa ? 'Ir para o PDV' : 'Abrir caixa'}</a>}><p className="panel-text">{d.caixa ? `Caixa #${d.caixa.id} aberto por ${d.caixa.aberto_por} desde ${dataHora(d.caixa.aberto_em)}.` : 'Nenhum caixa aberto agora.'}</p></Panel>
+        <Panel title="Caixa" action={<a className="btn" href="/caixa">{d.caixa ? 'Ir para o PDV' : 'Abrir caixa'}</a>}><p className="panel-text">{d.caixa ? `Caixa #${d.caixa.id} ${d.caixa.terminal ? `(${d.caixa.terminal}) ` : ''}aberto por ${d.caixa.aberto_por} desde ${dataHora(d.caixa.aberto_em)}.` : 'Nenhum caixa aberto no seu terminal.'}{d.caixas_abertos != null && ` ${d.caixas_abertos} caixa(s) aberto(s) na rede.`}</p></Panel>
+        {d.lojas?.length > 0 && <Panel title="Lojas hoje" description="Vendas de balcão pagas, por loja.">{d.lojas.some(l => Number(l.total) > 0) ? <Shares rows={d.lojas.map(l => ({ label: l.loja, value: l.total, text: `${moeda(l.total)} · ${l.n} venda(s)` }))}/> : <p className="empty-state">Nenhuma venda paga hoje.</p>}</Panel>}
         <Panel title="Encomendas para hoje" action={<a className="btn sec" href="/encomendas">Agenda</a>}><ListaEncomendas itens={d.encomendas_hoje} vazio="Nenhuma encomenda para hoje."/></Panel>
         <Panel title="Para amanhã"><ListaEncomendas itens={d.encomendas_amanha} vazio="Nenhuma encomenda para amanhã."/></Panel>
       </div>

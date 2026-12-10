@@ -4,22 +4,32 @@
 ;; Cada operação grava os dados, o evento Kafka (outbox) e a auditoria numa
 ;; única transação; o binário padaria-tarefas entrega os eventos depois.
 ;; Venda PAGA só pode ser cancelada por admin; PIX pendente, por quem vendeu.
+;;
+;; O PDV trabalha num terminal (caixa físico) de uma loja, guardado na sessão.
+;; Com um único terminal ativo na rede, ele é escolhido sozinho; com vários, a
+;; pessoa escolhe em /caixa/terminal. Cada terminal tem o próprio caixa.
 (ns padaria.controller.caixa
   (:require [clojure.string :as str]
             [padaria.controller.produtos :refer [id-param]]
+            [padaria.controller.usuarios :as usuarios]
             [padaria.db.postgres :as pg]
             [padaria.dinheiro :as d]
+            [padaria.documentos :as documentos]
             [padaria.formato :as formato]
             [padaria.http.response :as resp]
             [padaria.json :as json]
+            [padaria.model.promocao :as promocao]
             [padaria.model.usuario :as usuario]
             [padaria.model.venda :as venda]
             [padaria.pix :as pix]
             [padaria.qrcode :as qrcode]
             [padaria.repository.auditoria :as aud]
             [padaria.repository.caixa :as repo]
+            [padaria.repository.lojas :as lojas]
             [padaria.repository.outbox :as outbox]
             [padaria.repository.produtos :as produtos]
+            [padaria.repository.promocoes :as promocoes]
+            [padaria.repository.usuarios :as repo-usuarios]
             [padaria.repository.vendas :as vendas]
             [padaria.view.caixa :as view]
             [padaria.view.produtos :as view-produtos]))
@@ -34,7 +44,9 @@
    "sangria" "Sangria registrada."
    "suprimento" "Suprimento registrado."
    "fechado" "Caixa fechado. O resumo vai por e-mail para o gerente."
-   "ja-aberto" "Já existe um caixa aberto."
+   "terminal" "Terminal escolhido."
+   "ja-aberto" "Este terminal já tem um caixa aberto."
+   "terminal-invalido" "Escolha um terminal ativo."
    "sem-caixa" "Abra o caixa antes de vender."
    "conflito" "A venda mudou enquanto você agia; confira e tente de novo."
    "movimento-invalido" "Sangria/suprimento: informe um valor maior que zero e o motivo."
@@ -43,7 +55,7 @@
    "contado-invalido" "Informe o dinheiro contado na gaveta, como 150,00."})
 
 (def ^:private alertas
-  #{"ja-aberto" "sem-caixa" "conflito" "movimento-invalido" "pix-pendente" "fundo-invalido" "contado-invalido"})
+  #{"ja-aberto" "terminal-invalido" "sem-caixa" "conflito" "movimento-invalido" "pix-pendente" "fundo-invalido" "contado-invalido"})
 
 (defn- com-mensagem
   [dados req]
@@ -60,13 +72,75 @@
                      :movimentos (repo/movimentos db (:id caixa)) :contado contado}))
 
 (defn- evento-venda
-  "JSON do evento de venda para o tópico padaria.vendas."
+  "JSON do evento de venda para o tópico padaria.vendas. O CPF não sai no
+  evento; só a indicação de que houve CPF na nota."
   [tipo id v]
-  (json/escrever {:tipo tipo :venda id :status (:status v) :forma (:forma v)
-                  :total (json/decimal (:total v)) :em (formato/agora-iso)
+  (json/escrever {:tipo tipo :venda id :loja_id (:loja_id v) :status (:status v) :forma (:forma v)
+                  :total (json/decimal (:total v))
+                  :desconto_promocoes (json/decimal (or (:desconto_promocoes v) d/zero))
+                  :cpf_na_nota (boolean (:cpf v)) :em (formato/agora-iso)
                   :itens (mapv (fn [i] {:produto_id (:produto_id i) :nome (:nome i) :quantidade (:quantidade i)
-                                        :preco_unitario (json/decimal (:preco_unitario i))})
+                                        :preco_unitario (json/decimal (:preco_unitario i))
+                                        :desconto (json/decimal (or (:desconto i) d/zero))
+                                        :promocao (:promocao i)})
                                (:itens v))}))
+
+;; ------------------------------------------------------------ terminal
+
+(defn- token [req] (get-in req [:cookies usuarios/cookie-sessao]))
+
+(defn- terminal-da-sessao
+  "Terminal do PDV desta sessão ({:id :nome :loja_id :loja}), ou nil. Sem
+  escolha e com um único terminal ativo na rede, escolhe-o e grava na sessão."
+  [req]
+  (let [u (:usuario req)]
+    (if (:terminal_id u)
+      {:id (:terminal_id u) :nome (:terminal u) :loja_id (:loja_id u) :loja (:loja u)}
+      (let [ativos (lojas/terminais-ativos (:db req))]
+        (when (= 1 (count ativos))
+          (let [t (first ativos)]
+            (repo-usuarios/escolher-terminal! (:db req) (token req) (:id t))
+            (select-keys t [:id :nome :loja_id :loja])))))))
+
+(defn- com-terminal
+  "Chama (f terminal) ou leva à escolha do terminal."
+  [req f]
+  (if-let [t (terminal-da-sessao req)]
+    (f t)
+    (resp/redirecionar "/caixa/terminal")))
+
+(defn- aberto
+  "Caixa aberto no terminal da sessão, ou nil."
+  [req]
+  (when-let [t (terminal-da-sessao req)]
+    (repo/aberto (:db req) (:id t))))
+
+(defn terminais
+  "GET /caixa/terminal — escolha do terminal deste PDV."
+  [req]
+  (let [dados (com-mensagem {:terminais (lojas/terminais-ativos (:db req))
+                             :atual (:terminal_id (:usuario req))}
+                            req)]
+    (resp/pagina req 200 "caixa-terminal" dados #(view/terminais (:usuario req) dados))))
+
+(defn escolher-terminal
+  "POST /caixa/terminal (terminal_id) — grava o terminal na sessão."
+  [req]
+  (let [id (some->> (get-in req [:form :terminal_id]) str (re-matches #"\d{1,18}") Long/parseLong)
+        t (when id (lojas/terminal (:db req) id))]
+    (if (and t (:ativo t))
+      (do (repo-usuarios/escolher-terminal! (:db req) (token req) (:id t))
+          (resp/redirecionar "/caixa?msg=terminal"))
+      (resp/redirecionar "/caixa/terminal?msg=terminal-invalido"))))
+
+;; ------------------------------------------------------------ promoções
+
+(defn- agora [] {:dia (formato/hoje) :hora (formato/hora-local)})
+
+(defn- promocoes-pdv
+  "Promoções ativas com a regra em texto, para o PDV e a prévia no React."
+  [db]
+  (mapv #(assoc % :regra (promocao/descrever %)) (promocoes/ativas db)))
 
 ;; ------------------------------------------------------------ páginas
 
@@ -75,6 +149,8 @@
   (let [db (:db req)
         dados (com-mensagem (merge {:caixa caixa
                                     :produtos (produtos/listar db "")
+                                    :promocoes (promocoes-pdv db)
+                                    :agora (agora)
                                     :formas (formas-tela)
                                     :conferencia (conferencia db caixa nil)
                                     :movimentos (repo/movimentos db (:id caixa))
@@ -85,37 +161,46 @@
     (resp/pagina req status "caixa" dados #(view/pdv (:usuario req) dados))))
 
 (defn index
-  "GET /caixa — PDV quando há caixa aberto; senão, abertura e histórico."
+  "GET /caixa — PDV quando o terminal tem caixa aberto; senão, abertura e
+  histórico da loja."
   [req]
-  (if-let [c (repo/aberto (:db req))]
-    (pagina-pdv req 200 c {})
-    (let [dados (com-mensagem {:historico (repo/historico (:db req) 10)} req)]
-      (resp/pagina req 200 "caixa-fechado" dados #(view/fechado (:usuario req) dados)))))
+  (com-terminal
+   req
+   (fn [t]
+     (if-let [c (repo/aberto (:db req) (:id t))]
+       (pagina-pdv req 200 c {})
+       (let [dados (com-mensagem {:terminal t :historico (repo/historico (:db req) (:loja_id t) 10)} req)]
+         (resp/pagina req 200 "caixa-fechado" dados #(view/fechado (:usuario req) dados)))))))
 
 (defn abrir
-  "POST /caixa/abrir (fundo)"
+  "POST /caixa/abrir (fundo) — abre o caixa do terminal da sessão."
   [req]
-  (let [texto (str/trim (str (get-in req [:form :fundo])))
-        fundo (if (str/blank? texto) d/zero (d/normalizar texto))]
-    (if (nil? fundo)
-      (resp/redirecionar "/caixa?msg=fundo-invalido")
-      (try
-        (pg/transacao (:db req)
-                      (fn [tx]
-                        (let [id (repo/abrir! tx (uid req) fundo)]
-                          (aud/registrar! tx (:usuario req) "caixa.abrir" "caixa" id (str "fundo de troco " fundo)))))
-        (resp/redirecionar "/caixa?msg=aberto")
-        (catch Exception e
-          (if (pg/violacao-unicidade? e)
-            (resp/redirecionar "/caixa?msg=ja-aberto")
-            (throw e)))))))
+  (com-terminal
+   req
+   (fn [t]
+     (let [texto (str/trim (str (get-in req [:form :fundo])))
+           fundo (if (str/blank? texto) d/zero (d/normalizar texto))]
+       (if (nil? fundo)
+         (resp/redirecionar "/caixa?msg=fundo-invalido")
+         (try
+           (pg/transacao (:db req)
+                         (fn [tx]
+                           (let [id (repo/abrir! tx (:id t) (uid req) fundo)]
+                             (aud/registrar! tx (:usuario req) "caixa.abrir" "caixa" id
+                                             (str (:loja t) " · " (:nome t) " · fundo de troco " fundo)))))
+           (resp/redirecionar "/caixa?msg=aberto")
+           (catch Exception e
+             (if (pg/violacao-unicidade? e)
+               (resp/redirecionar "/caixa?msg=ja-aberto")
+               (throw e)))))))))
 
 (defn- registrar-venda!
   "Grava a venda, o evento e a auditoria; devolve o id."
   [req caixa v]
   (pg/transacao (:db req)
                 (fn [tx]
-                  (let [id (vendas/registrar! tx (:id caixa) (uid req) v #(pix/txid "PDV" %))]
+                  (let [id (vendas/registrar! tx caixa (uid req) v #(pix/txid "PDV" %))
+                        v (assoc v :loja_id (:loja_id caixa))]
                     (outbox/kafka! tx topico-vendas (str id) (evento-venda "VENDA_REGISTRADA" id v))
                     (aud/registrar! tx (:usuario req) "venda.registrar" "venda" id
                                     (str (get venda/nomes-formas (:forma v)) " " (:total v) " (" (:status v) ")"))
@@ -126,9 +211,9 @@
   [req]
   (let [db (:db req)
         form (:form req)]
-    (if-let [c (repo/aberto db)]
+    (if-let [c (aberto req)]
       (let [catalogo (into {} (map (juxt :id identity) (produtos/listar db "")))
-            r (venda/montar form catalogo)
+            r (venda/montar form catalogo (assoc (agora) :promocoes (promocoes/ativas db)))
             de-novo #(pagina-pdv req 422 c {:erros % :campos form})]
         (if-let [v (:venda r)]
           (try
@@ -166,7 +251,10 @@
   "GET /caixa/vendas/:id — cupom da venda e, se PIX pendente, a cobrança."
   [req]
   (com-venda req (fn [v]
-                   (let [dados (com-mensagem {:venda (assoc v :forma_nome (get venda/nomes-formas (:forma v)))
+                   (let [dados (com-mensagem {:venda (-> v
+                                                         (assoc :forma_nome (get venda/nomes-formas (:forma v))
+                                                                :cpf_nota (documentos/mascarar-cpf (:cpf v)))
+                                                         (dissoc :cpf))
                                               :pix (cobranca-pix req v)
                                               :pode_cancelar (pode-cancelar? (:usuario req) v)}
                                              req)]
@@ -212,7 +300,7 @@
   (let [{:keys [tipo valor motivo]} (:form req)
         valor (d/normalizar valor)
         motivo (str/trim (str motivo))
-        c (repo/aberto (:db req))]
+        c (aberto req)]
     (cond
       (nil? c) (resp/redirecionar "/caixa?msg=sem-caixa")
       (or (not (contains? #{"sangria" "suprimento"} tipo)) (nil? valor) (not (d/positivo? valor)) (str/blank? motivo))
@@ -227,7 +315,7 @@
 (defn fechamento
   "GET /caixa/fechamento — conferência antes de fechar."
   [req]
-  (if-let [c (repo/aberto (:db req))]
+  (if-let [c (aberto req)]
     (let [db (:db req)
           dados (com-mensagem {:caixa c :conferencia (conferencia db c nil)
                                :pendentes_pix (repo/pendentes-pix db (:id c))
@@ -240,7 +328,8 @@
   "Texto do e-mail de fechamento para o gerente."
   [caixa conf usuario]
   (str/join "\n"
-            (concat [(str "Caixa #" (:id caixa) " fechado por " (:nome usuario) ".")
+            (concat [(str "Caixa #" (:id caixa) " (" (:loja caixa) " · " (:terminal caixa) ") fechado por "
+                          (:nome usuario) ".")
                      (str "Aberto em " (formato/data-hora (:aberto_em caixa)) " por " (:aberto_por caixa) ".")
                      ""
                      (str "Fundo de troco: " (formato/moeda (:fundo conf)))]
@@ -257,7 +346,7 @@
   "POST /caixa/fechar (contado, observacao)."
   [req]
   (let [db (:db req)
-        c (repo/aberto db)
+        c (aberto req)
         contado (d/normalizar (get-in req [:form :contado]))
         observacao (str/trim (str (get-in req [:form :observacao])))]
     (cond
@@ -270,7 +359,8 @@
                       (fn [tx]
                         (when (repo/fechar! tx (:id c) (uid req) {:esperado (:esperado_dinheiro conf) :contado contado
                                                                   :observacao observacao})
-                          (outbox/email! tx (:gerente-email (:config req)) (str "Fechamento do caixa #" (:id c))
+                          (outbox/email! tx (:gerente-email (:config req))
+                                         (str "Fechamento do caixa #" (:id c) " · " (:loja c) " · " (:terminal c))
                                          (email-fechamento c conf (:usuario req)))
                           (aud/registrar! tx (:usuario req) "caixa.fechar" "caixa" (:id c)
                                           (str "esperado " (:esperado_dinheiro conf) ", contado " contado

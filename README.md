@@ -4,13 +4,14 @@
 
 Prova de conceito de um sistema de gestão para uma padaria, com backend em
 Clojure compilado para código nativo e interface estática em React. Cobre o
-dia da loja: caixa (PDV) com PIX, livro de estoque, encomendas com aviso ao
-cliente por e-mail, pedidos do iFood simulados por eventos Kafka, relatórios
-com exportação CSV, auditoria e usuários com papéis.
+dia de uma rede de padarias: lojas e terminais de caixa, PDV com PIX,
+promoções e CPF na nota, livro de estoque, encomendas com aviso ao cliente por
+e-mail, pedidos do iFood simulados por eventos Kafka, relatórios com exportação
+CSV, auditoria, usuários com papéis e métricas para monitoramento.
 
 A proposta é combinar **código de aplicação nativo com bibliotecas prontas do
-ecossistema JVM**: aproveitar JDBC, Kafka, Jackson, zxing, Jakarta Mail e as
-APIs do Java, mantendo
+ecossistema JVM**: aproveitar JDBC, Kafka, Jackson, zxing, Jakarta Mail,
+Caelum Stella e as APIs do Java, mantendo
 a possibilidade de otimizar a parte da aplicação compilada para nativo.
 
 Construído com o `clojure-native`, do projeto **clojure-compiler**:
@@ -26,7 +27,15 @@ Este repositório contém a aplicação da padaria. O compilador é uma ferramen
 externa de build, fornecida pelo projeto acima.
 
 > [!TIP]
-> **A aplicação agora também roda em containers.** `make docker-up` sobe o
+> **Novo no PDV: rede de lojas, promoções e CPF na nota.** Cada loja tem
+> terminais de caixa próprios, e o painel compara as vendas do dia por loja.
+> O PDV aplica sozinho promoções "leve 3, pague 2" e descontos por horário,
+> aceita CPF na nota (validado e mascarado no cupom) e bloqueia o login após
+> 5 senhas erradas. `/ready` e `/metrics` (formato Prometheus) dão prontidão e
+> métricas para monitoramento. Veja [Operação do dia](#operação-do-dia).
+
+> [!TIP]
+> **A aplicação também roda em containers.** `make docker-up` sobe o
 > painel, o worker e as tarefas em containers, junto com PostgreSQL, Kafka e
 > Mailpit, sem Java no host. O painel abre em http://127.0.0.1:8080, e o smoke
 > completo passa com cada binário num container (`make docker-smoke`). Veja
@@ -41,13 +50,16 @@ externa de build, fornecida pelo projeto acima.
 
 | Área | O que é possível fazer |
 |---|---|
-| Painel | Ver o dia num relance: vendas do balcão e do iFood, caixa aberto, encomendas de hoje e de amanhã, produtos abaixo do mínimo e situação das integrações |
-| Caixa (PDV) | Abrir o caixa com fundo de troco, vender com desconto em quatro formas de pagamento, gerar o PIX "copia e cola" com QR Code, lançar sangria e suprimento e fechar com conferência da gaveta |
+| Painel | Ver o dia num relance: vendas do balcão e do iFood, vendas por loja, caixas abertos na rede, encomendas de hoje e de amanhã, produtos abaixo do mínimo e situação das integrações |
+| Rede de lojas | Cadastrar lojas (CNPJ validado) e terminais de caixa. Cada terminal tem o seu caixa, e cada venda fica ligada à loja |
+| Caixa (PDV) | Escolher o terminal, abrir o caixa com fundo de troco, vender com promoções automáticas, desconto manual e CPF na nota em quatro formas de pagamento, gerar o PIX "copia e cola" com QR Code, lançar sangria e suprimento e fechar com conferência da gaveta |
+| Promoções | Cadastrar "leve X, pague Y" por produto e descontos percentuais por faixa de horário (produto, categoria ou venda toda), com vigência por data, e ativá-las ou desativá-las |
 | Produtos e estoque | Cadastrar, editar e buscar produtos. Cada entrada, perda, ajuste, venda e estorno fica num livro de movimentos, com estoque mínimo por produto |
 | Encomendas | Agendar bolos e salgados com sinal, acompanhar a produção e avisar o cliente por e-mail na confirmação, na véspera e quando a encomenda fica pronta |
 | Pedidos iFood | Simular a chegada de pedidos, filtrar por status e acompanhar as etapas até a entrega |
 | Gestão | Consultar relatórios por período com gráficos, exportar as vendas em CSV, receber o resumo do dia por e-mail e consultar a auditoria |
-| Equipe | Autenticar usuários, separar permissões de administrador e atendente e trocar a própria senha |
+| Equipe | Autenticar usuários, bloquear o e-mail por 15 min após 5 senhas erradas, separar permissões de administrador e atendente e trocar a própria senha |
+| Operação | Expor prontidão (`/ready`: banco, versão do esquema e outbox) e métricas no formato Prometheus (`/metrics`: requisições por rota, latência, caixas abertos, vendas, outbox e pedidos) |
 | Eventos e e-mail | Consumir Kafka num worker separado, enviar mensagens inválidas à DLQ e publicar eventos e e-mails por uma outbox transacional |
 | Interface | Operar pelo React com dados reais do backend, preservando as views HTML como alternativa |
 
@@ -263,15 +275,17 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 
 | Peça | Tecnologia |
 |---|---|
-| Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler` (edge de 10/12/2026, fixada por digest), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
+| Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler` (`sha-eb27a75` de 10/12/2026, fixada por digest), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
 | Containers da aplicação | Imagem `randon-cljn-app` sobre `eclipse-temurin:21-jre` (fixada por digest), com `socat` para publicar a porta do web e o `tini` do Docker (`init: true`) como PID 1 |
 | HTTP | Servidor nativo do runtime (`http-server-open/accept/respond/close`), chamado diretamente, sem Pedestal |
-| Banco | PostgreSQL 16 em Docker, via JDBC (`org.postgresql` 42.7.4) |
+| Banco | PostgreSQL 16 em Docker, via JDBC (`org.postgresql` 42.7.15) |
 | Eventos | Kafka 3.9 (KRaft) em Docker, via `kafka-clients` 3.9.0 |
-| JSON | Jackson 2.18 (parser streaming e `JsonNodeFactory`) |
+| JSON | Jackson 2.23 (parser streaming e `JsonNodeFactory`) |
+| CPF e CNPJ | Caelum Stella 2.2.2 (`CPFValidator`, `CNPJValidator`) |
+| Métricas | Formato de texto do Prometheus gerado em Clojure (contadores, histograma de latência e medidores), sem biblioteca |
 | Senhas | PBKDF2-HMAC-SHA256 da JCA, `SecureRandom` e `HexFormat` |
 | Dinheiro e datas | `BigDecimal`, `NumberFormat` pt-BR e `java.time` |
-| QR Code | zxing 3.5.3 (`QRCodeWriter`), convertido em caminho SVG |
+| QR Code | zxing 3.5.4 (`QRCodeWriter`), convertido em caminho SVG |
 | E-mail | Jakarta Mail 2.1 com Eclipse Angus Mail 2.0; Mailpit 1.21 em Docker no desenvolvimento |
 | Esquema | `db/init.sql` e migrações versionadas em Clojure, aplicadas na subida com `pg_advisory_lock` |
 | Interface | React 19 + CSS responsivo, compilados em arquivos estáticos com esbuild |
@@ -300,8 +314,10 @@ O Makefile usa como `CLJN` o script `scripts/clojure-native-docker.sh`, que
 executa o `clojure-native` da imagem publicada pelo projeto do compilador:
 
 - **Imagem.** `docker/compilador.Dockerfile` parte de
-  `ghcr.io/ewertondcsilv/clojure-compiler`, fixada pelo digest da tag `edge`
-  de 10/12/2026 (commit `02a05af` do master). A imagem publicada não traz
+  `ghcr.io/ewertondcsilv/clojure-compiler`, fixada pelo digest da tag
+  `sha-eb27a75` de 10/12/2026 (merge `eb27a75` do master, com o reader novo:
+  literais hexadecimais, escapes completos de string e caractere, metadados).
+  A imagem publicada não traz
   JDK, e `--jvm-interop` precisa de `javac` e dos headers JNI no build; por
   isso o Dockerfile copia o JDK 21 do Eclipse Temurin, também fixado por
   digest. Nada é instalado: só arquivos são copiados.
@@ -457,8 +473,9 @@ rode `make frontend-dev` junto com `make run` e atualize o navegador após edita
 
 ```bash
 make test           # testes Clojure compilados + testes do front (transporte JSON e valores)
-make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, estoque, encomendas,
-                    # relatórios, Kafka, worker, outbox, e-mail (Mailpit) e banco
+make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, promoções, CPF, lojas e
+                    # terminais, estoque, encomendas, relatórios, /ready, /metrics,
+                    # bloqueio de login, Kafka, worker, outbox, e-mail (Mailpit) e banco
 make check          # test + smoke
 make docker-smoke   # o mesmo smoke, com cada binário num container descartável
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
@@ -502,10 +519,39 @@ está em [LIMITACOES.md](LIMITACOES.md#7-locale).
 
 ## Operação do dia
 
+### Lojas e terminais
+
+- **Rede.** O admin cadastra lojas (nome, CNPJ opcional e cidade) em
+  `/lojas`. O CNPJ é conferido pelo Caelum Stella e guardado só com dígitos.
+  A migração 5 cria a loja "Matriz" com o terminal "Caixa 1" e liga a ela os
+  caixas e as vendas que já existiam.
+- **Terminal.** Cada terminal é um caixa físico. O PDV guarda o terminal
+  escolhido na sessão; com um único terminal ativo na rede, a escolha é
+  automática. "Trocar terminal" no PDV volta à escolha.
+- **Desativação.** Um terminal só é desativado sem caixa aberto, e deixa de
+  aparecer na escolha.
+- **Painel.** O painel soma as vendas pagas do dia por loja e conta os
+  caixas abertos na rede.
+
+### Promoções e CPF na nota
+
+- **Tipos.** "Leve X, pague Y" vale para um produto: a cada X unidades, X−Y
+  saem de graça. O desconto por horário é um percentual sobre um produto,
+  uma categoria ou a venda toda, entre a hora inicial (inclusive) e a final
+  (exclusive). As duas podem ter início e fim de vigência.
+- **Aplicação.** O PDV mostra a regra no card do produto e a prévia no
+  cupom. O servidor recalcula tudo ao registrar a venda: cada item recebe a
+  promoção vigente de maior desconto, sem acumular. O desconto manual incide
+  sobre o valor já com promoções. Item, promoção e desconto ficam gravados na
+  venda e no evento `VENDA_REGISTRADA`.
+- **CPF.** O campo é opcional; um CPF inválido devolve 422. A venda guarda os
+  11 dígitos, e a tela e o JSON mostram só `***.982.247-**`. O evento informa
+  apenas que houve CPF na nota.
+
 ### Caixa e vendas
 
-- **Abertura.** Só um caixa fica aberto por vez. Ele começa com o fundo de
-  troco informado pelo operador.
+- **Abertura.** Cada terminal tem no máximo um caixa aberto, que começa com
+  o fundo de troco informado pelo operador.
 - **Venda.** O operador escolhe os produtos no catálogo, aplica desconto em
   valor (`2,00`) ou percentual (`10%`) e escolhe a forma de pagamento:
   - em dinheiro, o troco é calculado, e o campo vazio significa valor exato;
@@ -568,7 +614,8 @@ stateDiagram-v2
   que dois processos as apliquem juntos. As versões aplicadas ficam em
   `schema_migracoes`.
 - **Auditoria.** A tabela `auditoria` registra:
-  - login, falha de login e logout;
+  - login, falha de login, bloqueio por tentativas e logout;
+  - lojas, terminais (criação e desativação) e promoções (criação, ativação);
   - criação, exclusão e troca de senha de usuários;
   - criação, edição e exclusão de produtos e lançamentos de estoque;
   - abertura, movimentos e fechamento de caixa;
@@ -648,12 +695,15 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 | `admin` | Tudo o que o atendente pode, mais cancelar venda paga, ver relatórios, exportar CSV, enviar o resumo do dia, consultar a auditoria, excluir produtos e criar ou excluir usuários |
 
 - **Sessão.** É um token aleatório de 32 bytes (hex), guardado na tabela
-  `sessoes` com validade de 8 h. O cookie `padaria_sessao` é `HttpOnly`,
+  `sessoes` com validade de 8 h, junto com o terminal escolhido no PDV. O cookie `padaria_sessao` é `HttpOnly`,
   `SameSite=Lax`.
 - **Senhas.** São guardadas como
   `pbkdf2-sha256$120000$sal$hash`. A comparação é em tempo constante, e
   quando o e-mail não existe o hash é calculado mesmo assim, para não revelar
   isso pelo tempo de resposta.
+- **Tentativas.** Após 5 senhas erradas para o mesmo e-mail em 15 min, o login
+  responde 429 sem calcular o PBKDF2, e o bloqueio fica na auditoria. Um login
+  certo zera a contagem.
 - **Respostas de acesso.** Rota protegida sem sessão responde 303 para
   `/login?proximo=…`. Papel insuficiente responde 403. Um e-mail duplicado é
   detectado pelo SQLState 23505.
@@ -663,15 +713,18 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 | Método | Caminho | Acesso | Ação |
 |---|---|---|---|
 | GET | `/health` | público | `ok` se o banco responde, senão 503 |
+| GET | `/ready` | público | JSON com banco, versão do esquema e outbox; 503 se o banco cai ou falta migração |
+| GET | `/metrics` | público | métricas no formato de texto do Prometheus |
 | GET | `/` | público | redireciona para `/painel` |
 | GET/POST | `/login` | público | formulário e autenticação |
 | POST | `/logout` | público | encerra a sessão |
 | GET | `/painel` | logado | resumo do dia |
 | GET | `/conta` | logado | dados da conta |
 | POST | `/conta/senha` | logado | troca de senha (confere a atual) |
-| GET | `/caixa` | logado | PDV com o caixa aberto, ou formulário de abertura |
+| GET | `/caixa` | logado | PDV com o caixa aberto do terminal, ou formulário de abertura (sem terminal: 303 para a escolha) |
+| GET/POST | `/caixa/terminal` | logado | escolha do terminal da sessão (`terminal_id`) |
 | POST | `/caixa/abrir` | logado | abre o caixa (`fundo`) |
-| POST | `/caixa/vendas` | logado | registra uma venda (`q_<id>`, `desconto`, `forma`, `recebido`; 422 com erros) |
+| POST | `/caixa/vendas` | logado | registra uma venda (`q_<id>`, `desconto`, `forma`, `recebido`, `cpf`; 422 com erros) |
 | GET | `/caixa/vendas/:id` | logado | detalhe da venda, com PIX quando pendente |
 | POST | `/caixa/vendas/:id/pix` | logado | confirma o recebimento do PIX |
 | POST | `/caixa/vendas/:id/cancelar` | logado | cancela (PIX pendente: atendente; paga: admin) |
@@ -695,6 +748,11 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 | POST | `/pedidos/simular` | logado | publica um pedido de teste no Kafka |
 | GET | `/pedidos/:id` | logado | detalhe com itens e ações |
 | POST | `/pedidos/:id/status` | logado | `acao=confirmar\|despachar\|entregar\|cancelar&de=STATUS` |
+| GET/POST | `/lojas` | admin | lojas com terminais; cadastro de loja (422 com erros) |
+| POST | `/lojas/:id/terminais` | admin | adiciona um terminal (`nome`) |
+| POST | `/terminais/:id/desativar` | admin | desativa um terminal sem caixa aberto |
+| GET/POST | `/promocoes` | admin | promoções com regra e vigência; cadastro (422 com erros) |
+| POST | `/promocoes/:id/alternar` | admin | ativa ou desativa |
 | GET | `/usuarios` | admin | lista de usuários |
 | GET | `/usuarios/novo` | admin | formulário de criação |
 | POST | `/usuarios` | admin | criação (422 com erros) |
@@ -724,13 +782,16 @@ src/padaria/
   tarefas.clj              binário tarefas: outbox -> Kafka/SMTP, lembretes, rotinas diárias
   ifood_sim.clj            binário simulador: publica pedidos (ou um inválido)
   config.clj               variáveis de ambiente
-  routes.clj               rotas com nível de acesso, sessão por cookie
+  routes.clj               rotas com nível de acesso, sessão por cookie, /ready e /metrics
+  metricas.clj             contadores e histograma no formato de texto do Prometheus
+  documentos.clj           CPF e CNPJ (Caelum Stella), formatação e máscara
   http/                    servidor nativo, roteador, requisição/cookies, respostas
-  controller/              produtos, usuarios, pedidos, caixa, encomendas e gestao
+  controller/              produtos, usuarios, pedidos, caixa, encomendas, lojas, promocoes e gestao
   model/                   regras puras: produto, usuario, pedido, venda (multimétodo de
-                           pagamento), encomenda (estados e avisos) e relatorio (períodos, CSV)
+                           pagamento), promocao, loja, encomenda (estados e avisos) e
+                           relatorio (períodos, CSV)
   repository/              SQL de produtos, usuários, pedidos, estoque (livro), caixa,
-                           vendas, encomendas, outbox, auditoria e relatórios
+                           vendas, lojas, promoções, encomendas, outbox, auditoria e relatórios
   view/                    HTML sem JavaScript, com componentes comuns
   db/postgres.clj          adaptador JDBC: linhas viram mapas, transações, SQLState
   db/migracoes.clj         migrações versionadas com pg_advisory_lock

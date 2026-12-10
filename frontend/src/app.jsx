@@ -16,6 +16,8 @@ const paths = {
   shield: <><path d="M12 3 5 6v6c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6Z"/><path d="m9 12 2 2 4-4"/></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
   logout: <><path d="M9 4H4v16h5m5-4 4-4-4-4m-5 4h12"/></>,
+  store: <><path d="M4 9h16l-1.5-5h-13ZM5 9v11h14V9"/><path d="M10 20v-5h4v5"/></>,
+  tag: <><path d="M3 12V4h8l10 10-8 8Z"/><circle cx="7.5" cy="8.5" r="1.5"/></>,
 };
 
 function Icon({ name, ...props }) {
@@ -28,7 +30,7 @@ function Brand() {
 
 function Sidebar({ user, open, busy }) {
   const links = [['/painel', 'home', 'Painel'], ['/caixa', 'register', 'Caixa (PDV)'], ['/produtos', 'products', 'Produtos'], ['/encomendas', 'cake', 'Encomendas'], ['/pedidos', 'orders', 'Pedidos iFood']];
-  if (user.role === 'admin') links.push(['/relatorios', 'chart', 'Relatórios'], ['/usuarios', 'users', 'Usuários'], ['/auditoria', 'shield', 'Auditoria']);
+  if (user.role === 'admin') links.push(['/relatorios', 'chart', 'Relatórios'], ['/promocoes', 'tag', 'Promoções'], ['/lojas', 'store', 'Lojas'], ['/usuarios', 'users', 'Usuários'], ['/auditoria', 'shield', 'Auditoria']);
   return <aside className={`sidebar ${open ? 'is-open' : ''}`} id="navigation">
     <Brand/>
     <p className="nav-label">ESPAÇO DE TRABALHO</p>
@@ -137,7 +139,7 @@ function App() {
 
   const notice = error && <p role="alert" className="alerta">{error} <button type="button" className="btn sec" onClick={() => load(location.href, {}, 'replace')}>Recarregar</button></p>;
   const content = <main id="page-content" tabIndex={-1} aria-busy={busy}>{notice}{page ? <fieldset className="page-fields" disabled={busy} key={version}><Page page={page}/></fieldset> : <p role="status">Carregando painel…</p>}</main>;
-  const user = page?.usuario && { name: page.usuario.nome, role: page.usuario.papel };
+  const user = page?.usuario && { name: page.usuario.nome, role: page.usuario.papel, place: page.usuario.terminal && `${page.usuario.loja} · ${page.usuario.terminal}` };
 
   if (!user) return <div className="login-layout" onClick={navigate} onSubmit={submit}>
     <section className="login-story"><Brand/><div><span className="eyebrow">FEITO PARA O SEU DIA A DIA</span><h1>Uma boa gestão.<br/>Um novo dia.</h1><p>Caixa, estoque, encomendas e pedidos.<br/>Sua padaria toda no mesmo lugar.</p><div className="bread-art"><Icon name="bread" width="170" height="170"/></div></div><small>Do primeiro café ao último pedido.</small></section>
@@ -148,7 +150,7 @@ function App() {
     <a className="skip-link" href="#page-content">Pular para o conteúdo</a>
     <Sidebar user={user} open={open} busy={busy}/>
     <div className="workspace">
-      <header className="topbar"><div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}><Icon name="menu"/></button><span>Painel da padaria</span><span className="breadcrumb-slash">/</span><strong>{titleOf(page)}</strong></div><span className="workspace-label">Sua operação, mais simples</span></header>
+      <header className="topbar"><div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}><Icon name="menu"/></button><span>Painel da padaria</span><span className="breadcrumb-slash">/</span><strong>{titleOf(page)}</strong></div><span className="workspace-label">{user.place || 'Sua operação, mais simples'}</span></header>
       <div className="page-wrap"><div className="page-intro"><span className="eyebrow">DIA A DIA DA PADARIA</span><span className="intro-rule"/></div>{content}<footer className="app-footer"><span>Padaria <span className="footer-dot">·</span> Gestão com cuidado</span><span>Feito para facilitar seu dia.</span></footer></div>
     </div>
   </div>;

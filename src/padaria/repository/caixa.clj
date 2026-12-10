@@ -1,6 +1,7 @@
 ;; padaria.repository.caixa — abertura, sangria/suprimento e fechamento do caixa.
 ;;
-;; Só existe um caixa aberto por vez (índice único parcial caixas_um_aberto).
+;; Cada terminal tem no máximo um caixa aberto (índice único parcial
+;; caixas_um_aberto_por_terminal); terminais diferentes vendem ao mesmo tempo.
 ;; Valores monetários saem como strings decimais e datas como ISO-8601 UTC.
 (ns padaria.repository.caixa
   (:require [padaria.db.postgres :as pg]))
@@ -12,32 +13,40 @@
        " to_char(c.aberto_em AT TIME ZONE 'UTC', " iso ") AS aberto_em,"
        " to_char(c.fechado_em AT TIME ZONE 'UTC', " iso ") AS fechado_em,"
        " c.esperado_dinheiro::text AS esperado_dinheiro, c.contado_dinheiro::text AS contado_dinheiro,"
-       " c.observacao, ua.nome AS aberto_por, uf.nome AS fechado_por"
+       " c.observacao, ua.nome AS aberto_por, uf.nome AS fechado_por,"
+       " c.terminal_id, t.nome AS terminal, t.loja_id, l.nome AS loja"
        " FROM caixas c LEFT JOIN usuarios ua ON ua.id = c.aberto_por"
-       " LEFT JOIN usuarios uf ON uf.id = c.fechado_por"))
+       " LEFT JOIN usuarios uf ON uf.id = c.fechado_por"
+       " JOIN terminais t ON t.id = c.terminal_id JOIN lojas l ON l.id = t.loja_id"))
 
 (defn aberto
-  "O caixa aberto, ou nil."
+  "O caixa aberto no terminal `terminal-id`, ou nil."
+  [db terminal-id]
+  (pg/consultar-um db (str colunas " WHERE c.fechado_em IS NULL AND c.terminal_id = ?") [terminal-id]))
+
+(defn abertos
+  "Quantidade de caixas abertos em toda a rede."
   [db]
-  (pg/consultar-um db (str colunas " WHERE c.fechado_em IS NULL") []))
+  (:n (pg/consultar-um db "SELECT COUNT(*) AS n FROM caixas WHERE fechado_em IS NULL" [])))
 
 (defn buscar
   [db id]
   (pg/consultar-um db (str colunas " WHERE c.id = ?") [id]))
 
 (defn historico
-  "Últimos caixas fechados."
-  [db limite]
-  (pg/consultar db (str colunas " WHERE c.fechado_em IS NOT NULL ORDER BY c.id DESC LIMIT CAST(? AS integer)")
-                [limite]))
+  "Últimos caixas fechados da loja `loja-id`."
+  [db loja-id limite]
+  (pg/consultar db (str colunas " WHERE c.fechado_em IS NOT NULL AND t.loja_id = ?"
+                        " ORDER BY c.id DESC LIMIT CAST(? AS integer)")
+                [loja-id limite]))
 
 (defn abrir!
-  "Abre o caixa com o fundo de troco `fundo`. Devolve o id. Lança SQLException
-  23505 se já há um caixa aberto."
-  [db usuario-id fundo]
-  (:id (pg/consultar-um db (str "INSERT INTO caixas (aberto_por, fundo_troco)"
-                                " VALUES (?, CAST(? AS numeric)) RETURNING id")
-                        [usuario-id fundo])))
+  "Abre o caixa do terminal com o fundo de troco `fundo`. Devolve o id. Lança
+  SQLException 23505 se o terminal já tem um caixa aberto."
+  [db terminal-id usuario-id fundo]
+  (:id (pg/consultar-um db (str "INSERT INTO caixas (terminal_id, aberto_por, fundo_troco)"
+                                " VALUES (?, ?, CAST(? AS numeric)) RETURNING id")
+                        [terminal-id usuario-id fundo])))
 
 (defn lancar!
   "Registra sangria ou suprimento no caixa `caixa-id`."
