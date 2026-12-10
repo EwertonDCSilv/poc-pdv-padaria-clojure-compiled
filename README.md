@@ -153,7 +153,7 @@ runtime das operações nativas fazem parte desses executáveis.
 
 ```mermaid
 flowchart LR
-    Clojure["Código Clojure<br/>src/padaria"] --> Compiler["clojure-native<br/>build --jvm-interop"]
+    Clojure["Código Clojure<br/>src/padaria"] --> Compiler["clojure-native na imagem Docker<br/>build --jvm-interop"]
     Compiler --> Web["target/padaria<br/>Servidor web"]
     Compiler --> Worker["target/padaria-worker<br/>Consumidor Kafka"]
     Compiler --> Tarefas["target/padaria-tarefas<br/>Outbox, e-mails e rotinas"]
@@ -166,8 +166,10 @@ flowchart LR
     class Compiler,Web,Worker,Tarefas,Sim native
 ```
 
-O compilador participa do **build**. Os executáveis gerados atendem HTTP ou
-processam eventos; cada processo que usa bibliotecas Java carrega sua própria JVM.
+O compilador participa do **build**: por padrão, roda num container da imagem
+publicada no GHCR (veja [Compilador](#compilador)). Os executáveis gerados
+rodam no host, atendem HTTP ou processam eventos; cada processo que usa
+bibliotecas Java carrega sua própria JVM.
 
 Assim como Clojure na JVM permite usar bibliotecas Java existentes, esta POC
 reaproveita componentes prontos em vez de reimplementar drivers de banco,
@@ -251,6 +253,7 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 
 | Peça | Tecnologia |
 |---|---|
+| Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler` (edge de 10/12/2026, fixada por digest), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
 | HTTP | Servidor nativo do runtime (`http-server-open/accept/respond/close`), chamado diretamente, sem Pedestal |
 | Banco | PostgreSQL 16 em Docker, via JDBC (`org.postgresql` 42.7.4) |
 | Eventos | Kafka 3.9 (KRaft) em Docker, via `kafka-clients` 3.9.0 |
@@ -268,14 +271,40 @@ Java, pela ponte `build --jvm-interop`. Os jars estão listados com SHA-1 em
 
 ## Requisitos
 
-- O binário `clojure-native`, com suporte a `--jvm-interop`, obtido conforme
-  a [documentação do compilador](https://github.com/EwertonDCSilv/clojure-compiler/blob/master/docs/usage.md).
-  Informe seu caminho com `make CLJN=/caminho/clojure-native run` e nos demais
-  alvos que compilam. O caminho padrão do Makefile é
-  `~/github/clojure-compiled/target/release/clojure-native`.
-- JDK 21. É necessário no build e, via `JAVA_HOME`, também na execução.
-- Docker com Compose v2, `curl` e `make`.
+- Linux amd64 com glibc 2.34 ou mais nova, para executar os binários gerados.
+- Docker com Compose v2. Ele sobe PostgreSQL, Kafka e Mailpit e também roda o
+  compilador. A primeira compilação baixa a imagem do compilador e a do JDK
+  e monta a imagem local `padaria-compilador` (cerca de 620 MB).
+- Java 21 (JDK ou JRE) só na execução: os binários carregam a `libjvm` de
+  `JAVA_HOME`. O Makefile deduz `JAVA_HOME` do `java` no `PATH`.
+- `curl`, `make` e `jq` (usado pelo smoke).
 - Node.js 20+ e npm para compilar o front.
+
+### Compilador
+
+O Makefile usa como `CLJN` o script `scripts/clojure-native-docker.sh`, que
+executa o `clojure-native` da imagem publicada pelo projeto do compilador:
+
+- **Imagem.** `docker/compilador.Dockerfile` parte de
+  `ghcr.io/ewertondcsilv/clojure-compiler`, fixada pelo digest da tag `edge`
+  de 10/12/2026 (commit `02a05af` do master). A imagem publicada não traz
+  JDK, e `--jvm-interop` precisa de `javac` e dos headers JNI no build; por
+  isso o Dockerfile copia o JDK 21 do Eclipse Temurin, também fixado por
+  digest. Nada é instalado: só arquivos são copiados.
+- **Execução.** Cada compilação roda sem rede, com o seu UID/GID, e com o
+  projeto montado no mesmo caminho absoluto do host. Assim os caminhos de `-o`
+  e o classpath gravado no binário continuam válidos fora do container. O
+  projeto fica somente leitura, exceto `target/`.
+- **Atualização.** Para trocar de versão, altere o digest em
+  `docker/compilador.Dockerfile`. A imagem local é etiquetada com o hash
+  desse arquivo, então a próxima compilação a reconstrói, e o Makefile
+  recompila os binários.
+
+```bash
+make compilador                                        # prepara a imagem e mostra a versão
+make CLJN=/caminho/clojure-native build                # usa um binário local, sem Docker
+docker pull ghcr.io/ewertondcsilv/clojure-compiler:edge  # versão mais recente publicada
+```
 
 ## Como rodar
 
@@ -290,8 +319,9 @@ make up          # PostgreSQL (5544), Kafka (9094) e Mailpit (8025) em 127.0.0.1
 make run         # painel em http://127.0.0.1:8080
 ```
 
-Se o compilador estiver em outro local, substitua o último comando por
-`make CLJN=/caminho/clojure-native run`. Passe o mesmo `CLJN` aos outros
+Na primeira compilação, o Makefile prepara a imagem do compilador (veja
+[Compilador](#compilador)). Para compilar com um binário local, use
+`make CLJN=/caminho/clojure-native run` e passe o mesmo `CLJN` aos outros
 comandos que compilam binários.
 
 ### 2. Consumir os pedidos
@@ -373,7 +403,7 @@ make check          # test + smoke
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
 ```
 
-`make test` dispensa PostgreSQL e Kafka, mas usa o JDK nas chamadas Java.
+`make test` dispensa PostgreSQL e Kafka, mas usa a JVM do host nas chamadas Java.
 `make smoke` exige os serviços de `make up` e inicia seu próprio worker e seu
 próprio `padaria-tarefas`. Pare o worker manual antes de rodá-lo, pois ambos
 usam o mesmo grupo consumidor. O smoke também exige `jq`.
@@ -662,7 +692,8 @@ frontend/
   dist/                    JS e CSS gerados (fora do Git)
 test/padaria/              testes por área e verificador mínimo (sem clojure.test)
 interop/                   sondas dos limites da interop Java
-scripts/                   deps.sh, smoke.sh, interop-probes.sh
+scripts/                   deps.sh, smoke.sh, interop-probes.sh e clojure-native-docker.sh
+docker/compilador.Dockerfile  imagem do compilador: a publicada no GHCR mais o JDK 21
 db/init.sql                esquema e dados iniciais (as migrações completam o esquema)
 docs/assets/               marca do compilador e referência da sua origem
 ```

@@ -6,6 +6,10 @@ construção deste projeto. Todos os casos foram observados em binários
 compilados. A seção 10 trata de outra coisa: decisões de escopo da própria
 aplicação.
 
+Desde 10/12/2026, o projeto compila com a imagem Docker publicada do commit
+`02a05af` do master (ver a seção 8). Entre `f699f62` e `02a05af`, só mudaram a
+publicação da imagem e o CI; o código do compilador é o mesmo.
+
 As sondas do núcleo da seção 6 foram repetidas em 09/12/2026 com um binário
 compilado de branches do leitor que ainda não estão no master. A única
 diferença foi a leitura de literais hexadecimais.
@@ -15,8 +19,9 @@ As limitações da ponte estão detalhadas no épico
 lacunas do núcleo apontam para as issues de compatibilidade correspondentes.
 
 As sondas de `interop/` reproduzem os casos da ponte Java. Rode
-`make interop-probes`; o relatório fica em `target/interop/relatorio.txt`. Na
-execução de 09/12/2026, o resultado foi:
+`make interop-probes`; o relatório fica em `target/interop/relatorio.txt`. As
+execuções de 09/12/2026, com o binário local, e de 10/12/2026, com a imagem,
+deram o mesmo resultado:
 
 - 97 casos OK e 22 FALHA;
 - 5 programas que, como esperado, não compilam (`interop/nao_compila/`);
@@ -211,10 +216,22 @@ qualquer forma: dinheiro circula como string decimal.
   diretório existe. Com caminho absoluto funciona, e o `Makefile` usa só
   caminhos absolutos.
 - O classpath de `--jvm-classpath` fica embutido no binário com caminhos
-  absolutos. Mover `lib/` ou o projeto exige recompilar.
-- O build da ponte exige um JDK, e a execução exige `JAVA_HOME` para
-  localizar `libjvm`. O binário é nativo, mas cada processo que faz uma
-  chamada Java carrega uma JVM inteira.
+  absolutos. Mover `lib/` ou o projeto exige recompilar, ou definir
+  `CLJN_JVM_CLASSPATH` na execução, que substitui o classpath gravado.
+- O build da ponte exige um JDK (`javac` para a classe da ponte e os headers
+  JNI), e a execução exige `JAVA_HOME` para localizar `libjvm`. O binário é
+  nativo, mas cada processo que faz uma chamada Java carrega uma JVM inteira.
+- A imagem publicada do compilador (`ghcr.io/ewertondcsilv/clojure-compiler`)
+  não traz JDK; a documentação dela avisa que `--jvm-interop` precisa de um.
+  Contorno: `docker/compilador.Dockerfile` copia o JDK 21 do Eclipse Temurin
+  para dentro da imagem publicada.
+- O Makefile passa caminhos absolutos do host em `-o` e em
+  `--jvm-classpath`. Por isso o container do compilador monta o projeto no
+  mesmo caminho do host (`scripts/clojure-native-docker.sh`). Montado em
+  `/work`, como no exemplo da imagem, o `-o` apontaria para um diretório que
+  não existe dentro do container.
+- A imagem é só linux/amd64. Os binários gerados nela dependem apenas da
+  `libc` e pedem glibc 2.34 ou mais nova no host.
 
 ## 9. Servidor HTTP nativo
 

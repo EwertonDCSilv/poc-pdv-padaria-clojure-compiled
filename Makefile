@@ -5,8 +5,16 @@
 # demanda pela ponte --jvm-interop (JDK no build, JAVA_HOME na execução).
 # Limitações encontradas: LIMITACOES.md.
 
-CLJN ?= $(HOME)/github/clojure-compiled/target/release/clojure-native
-JAVA_HOME ?= $(shell dirname "$$(dirname "$$(readlink -f "$$(command -v javac)")")")
+# Por padrão, o clojure-native vem da imagem publicada no GHCR, com o JDK do
+# build (docker/compilador.Dockerfile). Para usar um binário local:
+#   make CLJN=/caminho/clojure-native build
+CLJN ?= $(CURDIR)/scripts/clojure-native-docker.sh
+# Os binários são refeitos quando o compilador muda: o Dockerfile da imagem
+# ou o binário local.
+COMPILADOR := $(wildcard $(CLJN)) $(if $(findstring clojure-native-docker.sh,$(CLJN)),docker/compilador.Dockerfile)
+# JVM da execução: o JDK ou JRE que fornece `java`. Com a imagem, o host não
+# precisa de javac.
+JAVA_HOME ?= $(shell dirname "$$(dirname "$$(readlink -f "$$(command -v java)")")")
 export JAVA_HOME
 # Depois que a JVM sobe, o runtime nativo formata doubles com o LC_NUMERIC do
 # processo ("12,5" em pt_BR). Ver LIMITACOES.md, seção "Locale".
@@ -32,7 +40,7 @@ KAFKA_TOPICS := docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bo
 TOPICOS := ifood.pedidos ifood.pedidos.dlq padaria.pedidos.status padaria.vendas padaria.encomendas
 N ?= 1
 
-.PHONY: help deps up down reset psql topics build run worker tarefas sim sim-invalido \
+.PHONY: help deps up down reset psql topics compilador build run worker tarefas sim sim-invalido \
         test smoke check interop-probes clean frontend frontend-dev
 
 help:
@@ -41,6 +49,7 @@ help:
 	@echo "make down            para os containers (mantém os dados)"
 	@echo "make reset           apaga os volumes, recria banco e tópicos"
 	@echo "make psql            psql dentro do container"
+	@echo "make compilador      prepara o compilador (imagem do GHCR + JDK) e mostra a versão"
 	@echo "make build           compila web, worker, tarefas e simulador em target/"
 	@echo "make run             serve o painel em http://127.0.0.1:8080"
 	@echo "make frontend        gera JS e CSS estáticos com React"
@@ -90,18 +99,23 @@ frontend: frontend/node_modules/.package-lock.json
 frontend-dev: frontend/node_modules/.package-lock.json
 	npm --prefix frontend run dev
 
+compilador:
+	@echo "CLJN=$(CLJN)"
+	@$(CLJN) --help | head -1
+	@$(if $(findstring clojure-native-docker.sh,$(CLJN)),grep -o 'ghcr.io/[^ ]*' docker/compilador.Dockerfile)
+
 build: frontend $(WEB) $(WORKER) $(TAREFAS) $(SIM)
 
-$(WEB): $(SOURCES) $(DEPS)
+$(WEB): $(SOURCES) $(DEPS) $(COMPILADOR)
 	$(call compilar,src/padaria/main.clj,$@)
 
-$(WORKER): $(SOURCES) $(DEPS)
+$(WORKER): $(SOURCES) $(DEPS) $(COMPILADOR)
 	$(call compilar,src/padaria/worker.clj,$@)
 
-$(SIM): $(SOURCES) $(DEPS)
+$(SIM): $(SOURCES) $(DEPS) $(COMPILADOR)
 	$(call compilar,src/padaria/ifood_sim.clj,$@)
 
-$(TAREFAS): $(SOURCES) $(DEPS)
+$(TAREFAS): $(SOURCES) $(DEPS) $(COMPILADOR)
 	$(call compilar,src/padaria/tarefas.clj,$@)
 
 run: frontend $(WEB)
@@ -119,7 +133,7 @@ sim: $(SIM)
 sim-invalido: $(SIM)
 	$(SIM) 1 --invalido
 
-$(UNIT): $(SOURCES) $(TESTS) $(DEPS)
+$(UNIT): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
 	$(call compilar,test/padaria/unit_test.clj,$@,--source-path test)
 
 test: $(UNIT)
