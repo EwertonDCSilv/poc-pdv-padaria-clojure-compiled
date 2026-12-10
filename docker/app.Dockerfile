@@ -27,6 +27,7 @@ ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=America/Sao_Paulo
 
 # O web lê frontend/dist relativo ao diretório de trabalho.
 WORKDIR /app
+COPY deps.txt /app/
 COPY lib/*.jar /app/lib/
 COPY frontend/dist/ /app/frontend/dist/
 COPY docker/app-entrypoint.sh /app/

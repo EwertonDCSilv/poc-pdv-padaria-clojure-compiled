@@ -1,6 +1,7 @@
 # Contexto da imagem da aplicação (docker/app.Dockerfile): só o que ela copia.
 # A imagem do compilador é construída sem contexto e não usa este arquivo.
 *
+!deps.txt
 !docker/app-entrypoint.sh
 !frontend/dist/
 !lib/*.jar

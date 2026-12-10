@@ -2,18 +2,17 @@
 ;;
 ;; Cada campo é ID (2 dígitos) + tamanho (2 dígitos) + valor; o último campo
 ;; (63) é o CRC16-CCITT-FALSE (polinômio 0x1021, início 0xFFFF) do payload
-;; inteiro. O compilador nativo não tem bit-and/bit-xor, e o master f699f62
-;; não lê literais hexadecimais (a issue #17 do compilador os adiciona). Por
-;; isso o CRC é aritmético: o XOR é feito bit a bit com quot/mod, e a tabela de
-;; 256 entradas é calculada uma vez (delay). str/upper-case do runtime nativo
+;; inteiro. O compilador nativo não tem bit-and/bit-xor, então o CRC é
+;; aritmético: o XOR é feito bit a bit com quot/mod, e a tabela de 256
+;; entradas é calculada uma vez (delay). str/upper-case do runtime nativo
 ;; só converte ASCII, então os acentos são removidos antes.
 (ns padaria.pix
   (:require [clojure.string :as str]))
 
-(def ^:private poli 4129)          ; 0x1021
-(def ^:private inicio 65535)       ; 0xFFFF
-(def ^:private bit-alto 32768)     ; 0x8000
-(def ^:private modulo 65536)
+(def ^:private poli 0x1021)
+(def ^:private inicio 0xFFFF)
+(def ^:private bit-alto 0x8000)
+(def ^:private modulo 0x10000)
 
 (defn xor
   "XOR de dois inteiros entre 0 e 65535."

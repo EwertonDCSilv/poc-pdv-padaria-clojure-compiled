@@ -10,11 +10,12 @@
 # digest aqui: scripts/clojure-native-docker.sh etiqueta a imagem local com o
 # hash deste arquivo e a reconstrói sozinho.
 #
-# - clojure-native: tag edge de 10/12/2026, publicada pelo workflow
-#   "Compiler image" do commit 02a05af do master. Desde o f699f62, só a
-#   publicação da imagem e o CI mudaram; o código do compilador é o mesmo.
+# - clojure-native: imagem sha-eb27a75 de 10/12/2026, publicada pelo workflow
+#   "Compiler image" do merge eb27a75 (pre-release -> master). Traz o reader
+#   novo: escapes de string completos, literais numéricos e caracteres como
+#   no Clojure da JVM, metadados e validação de #() e de símbolos.
 # - JDK: Eclipse Temurin 21.0.13.1+2 (sem jmods nem man, que o build não usa).
-ARG CLJN_IMAGEM=ghcr.io/ewertondcsilv/clojure-compiler:sha-02a05afed85250f4e153ef649e22ec95c3294bab@sha256:e00937e6ebedac20dec738411f2dde54d2d812ff757a028bb5d2682704c05952
+ARG CLJN_IMAGEM=ghcr.io/ewertondcsilv/clojure-compiler:sha-eb27a755f7d3220f06a61a50cebbc272eb30c6b9@sha256:89a6a0fe89e0d821799624695f3cae397f193d988cadbf645b8c3ae2a3546fab
 ARG JDK_IMAGEM=eclipse-temurin:21-jdk@sha256:e96f80a2a47215f3bab2927bbdae032cbd0bee7a402a5efd0a6b55e8dc55771a
 
 FROM ${JDK_IMAGEM} AS jdk
