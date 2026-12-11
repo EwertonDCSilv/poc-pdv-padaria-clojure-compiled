@@ -1,0 +1,14 @@
+# Ativação explícita, após preparar o volume ou para um ambiente novo.
+services:
+  kafka:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    environment:
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID:
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+volumes:
+  kafka-data:
+    external: true
+    name: ${KAFKA_DADOS_VOLUME:?defina o volume persistente do Kafka 4.4}

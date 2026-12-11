@@ -280,7 +280,7 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 | HTTP | Servidor nativo do runtime (`http-server-open/accept/respond/close`), chamado diretamente, sem Pedestal |
 | Banco | PostgreSQL 16 em Docker, via JDBC (`org.postgresql` 42.7.15) |
 | Cache | Redis 7.4 em Docker, via Jedis 8.1.0 síncrono; consultas e respostas privadas com TTL e versão do PostgreSQL |
-| Eventos | Kafka 3.9 (KRaft) em Docker, via `kafka-clients` 3.9.0 |
+| Eventos | Kafka em modo KRaft. Cliente `kafka-clients` 4.4.0, broker 3.9 por padrão e 4.4 com o Compose complementar |
 | JSON | Jackson 2.23 (parser streaming e `JsonNodeFactory`) |
 | CPF e CNPJ | Caelum Stella 2.2.2 (`CPFValidator`, `CNPJValidator`) |
 | Métricas | Formato de texto do Prometheus gerado em Clojure (contadores, histograma de latência e medidores), sem biblioteca |
@@ -447,6 +447,31 @@ host.
   sai com código 0. Worker e tarefas não tratam SIGTERM e saem na hora, com
   código 143. O Kafka mantém o worker parado no grupo até a sessão expirar,
   em até 45 s ([Limitações](LIMITACOES.md#9-servidor-http-nativo)).
+
+### Kafka 4.4 opcional
+
+O Compose complementar `docker-compose.kafka44.yml` seleciona o broker
+4.4.0 e grava os logs em `/var/lib/kafka/data`, num volume Docker externo.
+Use um volume vazio apenas para um ambiente novo. Mantenha o mesmo
+`COMPOSE_FILE` e `KAFKA_DADOS_VOLUME` para subir os serviços, criar os
+tópicos e rodar o smoke.
+
+```bash
+export COMPOSE_FILE=docker-compose.yml:docker-compose.kafka44.yml
+export KAFKA_DADOS_VOLUME=padaria-kafka44-data
+docker volume create "$KAFKA_DADOS_VOLUME"
+make up
+```
+
+Num ambiente existente, consulte o caminho efetivo com `kafka-log-dirs.sh`.
+O broker 3.9 deste projeto pode gravar em `/tmp/kafka-logs`, fora de um
+volume. Antes de recriá-lo, pare a publicação e o consumo, encerre o broker
+e copie o diretório completo, incluindo `meta.properties`, para um backup e
+para o volume de destino. Preserve o proprietário dos arquivos e passe
+`CLUSTER_ID` com o valor salvo em `meta.properties`. Confirme os tópicos,
+os offsets e o consumo antes de voltar a publicar. Valide a migração com
+a versão de metadados anterior antes de finalizá-la.
+[Guia de upgrade do Apache Kafka](https://kafka.apache.org/44/getting-started/upgrade/)
 
 ### Interface React
 
