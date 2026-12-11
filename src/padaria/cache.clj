@@ -56,34 +56,38 @@
   "Chave opaca e limitada: não expõe filtros, dados pessoais nem credenciais."
   [prefixo identidade versao]
   (let [digest (MessageDigest/getInstance "SHA-256")]
-    ;; Charset.encode mantém o ByteBuffer na JVM; String.getBytes vira uma
-    ;; coleção nativa na ponte e não pode ser passada a MessageDigest.
+    ;; O ByteBuffer mantém os bytes do identificador na JVM entre encode e update.
     (.update digest (.encode StandardCharsets/UTF_8 (pr-str [identidade versao])))
     (str prefixo ":" (.formatHex (HexFormat/of) (.digest digest)))))
 
-(defn- ler! [cache k]
+(defn- ler! [cache k decodificar]
   (try
     (when-let [s (.get (cliente! cache) k)]
-      {:valor (json/ler s)})
+      (try
+        {:valor (decodificar s)}
+        (catch Exception _ nil)))
     (catch Exception _ (falhou! cache) nil)))
 
 (defn buscar!
   "Consulta cache-aside com TTL em ms. (f) roda uma vez no miss/falha e
   suas exceções propagam. `guardar?` permite recusar erros HTTP e cookies."
-  [cache identidade versao ttl f guardar?]
-  (if-not (ativo? cache)
-    (f)
-    (let [k (chave (:prefixo cache) identidade versao)
-          e (ler! cache k)]
-      (if e
-        (do (swap! (:contadores cache) update :acertos inc) (:valor e))
-        (let [v (f)]
-          (swap! (:contadores cache) update :faltas inc)
-          (when (and (ativo? cache) (guardar? v))
-            (try
-              (.psetex (cliente! cache) k ttl (json/escrever v))
-              (catch Exception _ (falhou! cache))))
-          v)))))
+  ([cache identidade versao ttl f guardar?]
+   (buscar! cache identidade versao ttl f guardar? nil))
+  ([cache identidade versao ttl f guardar? codec]
+   (if-not (ativo? cache)
+     (f)
+     (let [[codificar decodificar] (or codec [json/escrever json/ler])
+           k (chave (:prefixo cache) identidade versao)
+           e (ler! cache k decodificar)]
+       (if e
+         (do (swap! (:contadores cache) update :acertos inc) (:valor e))
+         (let [v (f)]
+           (swap! (:contadores cache) update :faltas inc)
+           (when (and (ativo? cache) (guardar? v))
+             (try
+               (.psetex (cliente! cache) k ttl (codificar v))
+               (catch Exception _ (falhou! cache))))
+           v))))))
 
 (defn consultar
   "Procura `chave` em `cache` no instante `agora` (ms). Se ausente ou vencida,

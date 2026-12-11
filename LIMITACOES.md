@@ -1,43 +1,65 @@
 # Limitações encontradas
 
-Este documento registra o que o clojure-native (master `f699f62`, de
-09/12/2026) não fez, ou fez de forma diferente do Clojure na JVM, durante a
-construção deste projeto. Todos os casos foram observados em binários
-compilados. A seção 10 trata de outra coisa: decisões de escopo da própria
-aplicação.
+Referência atual de 11/12/2026: imagem Docker `clojure-compiler:edge` da
+`master` no commit `628676d`, fixada por digest em
+`docker/compilador.Dockerfile`. **DONE** indica que a limitação descrita foi
+superada no caso indicado. As observações anteriores à imagem atual são
+identificadas como históricas.
 
-Desde 10/12/2026, o projeto compila com a imagem Docker publicada do merge
-`eb27a75` do master (tag `sha-eb27a75`, ver a seção 8), que traz o reader
-novo. Com ela, os literais hexadecimais passaram a funcionar, e
-`padaria.pix` os usa. As outras limitações da seção 6 e as das seções 5 e 8
-foram sondadas de novo na mesma data e continuam iguais: `(set (keys m))`,
-comparação com três argumentos, operações de bits, `System/nanoTime` e `-o`
-relativo.
+O [changelog da revisão](https://github.com/EwertonDCSilv/clojure-compiler/blob/628676d1fdc6e16285d343c63f9f46adf5784cb5/CHANGELOG.md)
+registra as mudanças do compilador. As questões de interoperabilidade estão
+no épico [#593](https://github.com/EwertonDCSilv/clojure-compiler/issues/593).
 
-Em 11/12/2026, o build passou à imagem `v0.0.4` (digest no Dockerfile).
-A nova sonda `interop/probes/09_redis.clj` confirmou `RedisClient` do Jedis
-8.1.0, configuração de timeout, `psetex`, `get`, `pttl` e `close`. Para gerar
-as chaves SHA-256 do cache, `String.getBytes` não atravessou de volta como
-`byte[]` para `MessageDigest` (recebido como null). O contorno usa
-`StandardCharsets.UTF_8.encode` e `MessageDigest.update(ByteBuffer)`, mantendo
-o buffer na JVM. `make cache-test` valida esse caminho no binário nativo.
-As contagens de sondas abaixo são históricas, de 09 e 10/12.
+`make interop-probes` gravou em `target/interop/relatorio.txt` 105 casos
+`OK` e 15 `FALHA`. O relatório marca como `OK` qualquer avaliação que
+retorne um valor, inclusive `nil`. Cinco programas em `interop/nao_compila/`
+ainda falharam na compilação. Os cinco exemplos históricos em
+`interop/fatais/` terminaram normalmente, incluindo o que capturou a
+aritmética inválida com `BigDecimal`. As sondas complementares em
+`target/limitacoes/validar.clj` verificaram os retornos exatos, incluindo
+locale pt-BR, sobrecargas, fechamento de recursos e cabeçalhos HTTP.
 
-As limitações da ponte estão detalhadas no épico
-[#593](https://github.com/EwertonDCSilv/clojure-compiler/issues/593) do compilador e nas suas sub-issues (#594 a #609). As
-lacunas do núcleo apontam para as issues de compatibilidade correspondentes.
+## Limitações em aberto e issues
 
-As sondas de `interop/` reproduzem os casos da ponte Java. Rode
-`make interop-probes`; o relatório fica em `target/interop/relatorio.txt`. As
-execuções de 09/12/2026, com o binário local, e de 10/12/2026, com a imagem,
-deram o mesmo resultado:
+32 grupos de limitações do compilador, runtime e imagem oficial.
+Cada linha agrupa sintomas da mesma área de acompanhamento. Requisitos da
+aplicação ficam na seção 10. Varargs com array explícito já funciona, conforme
+[#597](https://github.com/EwertonDCSilv/clojure-compiler/issues/597).
 
-- 97 casos OK e 22 FALHA;
-- 5 programas que, como esperado, não compilam (`interop/nao_compila/`);
-- 5 programas que derrubam o processo (`interop/fatais/`).
-
-Cada linha do relatório tem o formato `OK | caso | valor` ou
-`FALHA | caso | erro`.
+| Limitação | Issue |
+|---|---|
+| Conversão de coleções nativas para tipos Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
+| `Base64.Encoder.encodeToString` com receptor do registro nativo | [#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739) |
+| `class`/`type` de handles e mensagem de algumas exceções Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
+| `reify` além de `IReduceInit` | [#540](https://github.com/EwertonDCSilv/clojure-compiler/issues/540) |
+| `proxy` | [#538](https://github.com/EwertonDCSilv/clojure-compiler/issues/538) |
+| Callbacks Java com função nativa | [#445](https://github.com/EwertonDCSilv/clojure-compiler/issues/445) |
+| `future` síncrono e ausência de `promise` | [#55](https://github.com/EwertonDCSilv/clojure-compiler/issues/55) |
+| `agent` | [#535](https://github.com/EwertonDCSilv/clojure-compiler/issues/535) |
+| `locking` | [#537](https://github.com/EwertonDCSilv/clojure-compiler/issues/537) |
+| Extensão de protocolos e tipos sobre classes Java | [#532](https://github.com/EwertonDCSilv/clojure-compiler/issues/532) |
+| Classe Java como valor | [#604](https://github.com/EwertonDCSilv/clojure-compiler/issues/604) |
+| Campos públicos, `set!` de campo e `bean` | [#603](https://github.com/EwertonDCSilv/clojure-compiler/issues/603) |
+| `memfn` e `cast` | [#555](https://github.com/EwertonDCSilv/clojure-compiler/issues/555) |
+| Aritmética nativa com `BigDecimal` e `bigdec` | [#528](https://github.com/EwertonDCSilv/clojure-compiler/issues/528) |
+| Função pública `hash` | [#552](https://github.com/EwertonDCSilv/clojure-compiler/issues/552) |
+| Membros JDK fora do registro nativo, incluindo `System/getProperty` | [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605), [#606](https://github.com/EwertonDCSilv/clojure-compiler/issues/606) |
+| Parâmetros desestruturados em `defmethod` | [#421](https://github.com/EwertonDCSilv/clojure-compiler/issues/421) |
+| `shuffle` | [#556](https://github.com/EwertonDCSilv/clojure-compiler/issues/556) |
+| `apply println` | [#548](https://github.com/EwertonDCSilv/clojure-compiler/issues/548) |
+| `clojure.test` | [#541](https://github.com/EwertonDCSilv/clojure-compiler/issues/541), [#542](https://github.com/EwertonDCSilv/clojure-compiler/issues/542), [#543](https://github.com/EwertonDCSilv/clojure-compiler/issues/543), [#544](https://github.com/EwertonDCSilv/clojure-compiler/issues/544) |
+| Operações de bits | [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) |
+| `rem` | [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) |
+| Transdutores | [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) |
+| `parse-long` e `parse-double` | [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) |
+| Demais funções core listadas na seção 6 | [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547), [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554), [#555](https://github.com/EwertonDCSilv/clojure-compiler/issues/555), [#556](https://github.com/EwertonDCSilv/clojure-compiler/issues/556), [#570](https://github.com/EwertonDCSilv/clojure-compiler/issues/570) |
+| Conversão de maiúsculas/minúsculas Unicode | [#558](https://github.com/EwertonDCSilv/clojure-compiler/issues/558) |
+| Saída relativa aninhada em `build -o` | [#339](https://github.com/EwertonDCSilv/clojure-compiler/issues/339), [#450](https://github.com/EwertonDCSilv/clojure-compiler/issues/450) |
+| Classpath gravado no binário | [#608](https://github.com/EwertonDCSilv/clojure-compiler/issues/608) |
+| Imagem do compilador sem JDK | [#648](https://github.com/EwertonDCSilv/clojure-compiler/issues/648) |
+| Distribuição OCI limitada a `linux/amd64` | [#95](https://github.com/EwertonDCSilv/clojure-compiler/issues/95) |
+| Servidor HTTP síncrono | [#62](https://github.com/EwertonDCSilv/clojure-compiler/issues/62) |
+| Respostas HTTP em streaming e SSE | [#650](https://github.com/EwertonDCSilv/clojure-compiler/issues/650) |
 
 ## 1. Efeito na arquitetura
 
@@ -47,37 +69,39 @@ Várias decisões do projeto existem por causa das limitações abaixo:
 |---|---|
 | Web e worker são binários separados; o worker consome o Kafka num laço de `poll` | O servidor HTTP é single-thread e bloqueia no `accept`; a ponte não aceita threads nem callbacks (seções 4 e 9) |
 | `send` do produtor é síncrono (`Future.get` com 10 s de timeout) | Não há como passar um `Callback` Java (seção 4) |
-| A configuração do Kafka usa `Properties` com `doto`/`.put`; tópicos vão em `List/of` | Mapas e vetores nativos chegam ao Java como `null` (seção 2) |
-| Hash de senha e tokens ficam inteiramente do lado Java; só hexadecimal cruza a ponte | Arrays de bytes não atravessam a ponte em nenhum sentido (seção 2) |
-| O adaptador JDBC converte cada linha em mapa com `long`/string, e nenhum handle sai dele | Handles Java são opacos para o core e alguns usos derrubam o processo (seções 2 e 3) |
-| O JSON é lido com o parser streaming do Jackson e escrito com `JsonNodeFactory` | `writeValueAsString` não aceita dados nativos e iterar `fieldNames()` falha (seção 2) |
-| Dinheiro circula como string decimal e só é calculado com métodos de `BigDecimal` | `+` com `BigDecimal` é fatal e `bigdec` não existe (seções 3 e 4) |
+| A configuração do Kafka usa `Properties` com `doto`/`.put`; tópicos vão em `List/of` | A ponte rejeita mapas e vetores nativos com `:jvm-unsupported-value` (seção 2) |
+| Sais e tokens nascem em um array nativo, preenchido por `SecureRandom.nextBytes` | **DONE** — a ponte copia os bytes de volta; PBKDF2 e a comparação continuam na JCA (seção 2) |
+| O adaptador JDBC converte cada linha em mapa com `long`/string, e nenhum handle sai dele | O adaptador entrega dados Clojure e controla a vida útil dos recursos JDBC (seções 2 e 3) |
+| O JSON é lido com o parser streaming do Jackson e escrito com `JsonNodeFactory` | O streaming preserva a precisão decimal; a escrita converte os dados nativos em nós Java (seção 2) |
+| Dinheiro circula como string decimal e só é calculado com métodos de `BigDecimal` | `+` com `BigDecimal` lança um erro capturável e `bigdec` não existe (seções 3 e 4) |
 | Eventos de status, vendas e encomendas e todos os e-mails passam por uma outbox no PostgreSQL, entregue pelo binário `padaria-tarefas` | Sem threads, enviar durante a requisição prenderia o servidor single-thread pelo timeout do Kafka ou do SMTP (seções 4 e 9) |
-| O CRC16 do PIX é calculado com `quot`/`mod`, e as constantes são decimais | Não há operações de bits, e o master não lê literais hexadecimais (seção 6) |
-| O QR Code é lido célula a célula com `BitMatrix.get` e vira um caminho SVG | Arrays e coleções Java não atravessam a ponte (seção 2) |
+| O CRC16 do PIX é calculado com `quot`/`mod`, e as constantes são hexadecimais | Operações de bits continuam ausentes; **DONE** para literais hexadecimais (seção 6) |
+| O QR Code é lido célula a célula com `BitMatrix.get` e vira um caminho SVG | O zxing expõe a matriz por coordenadas com `BitMatrix.get` |
 | Os métodos dos multimétodos recebem parâmetros simples e desestruturam num `let` | `defmethod` com parâmetros desestruturados não compila (seção 4) |
 
 ## 2. Ponte JVM: valores que cruzam a fronteira
 
-Objetos Java chegam ao código nativo como handles opacos. Escalares e strings
-são copiados. O que não for escalar nem string não atravessa para o Java.
+A ponte copia escalares, strings e `byte[]`. Demais objetos Java chegam
+como handles. Coleções e arrays Java oferecem operações do core conforme
+o tipo do objeto.
 
-| Caso | Observado | Contorno no projeto |
+| Caso | Estado na imagem atual | Uso no projeto |
 |---|---|---|
-| Vetor ou mapa nativo como argumento Java (`ArrayList.`, `HashMap.`, `KafkaProducer` com `Map`, `subscribe` com vetor) | Chega como `null`, e o Java lança `NullPointerException`. Com o `null`, a escolha de sobrecarga também varia: `subscribe` caiu ora em `subscribe(Pattern)` (`Topic pattern to subscribe to cannot be null`), ora em `subscribe(Collection)` (`Topic collection …`), em execuções diferentes do mesmo binário | `doto (ArrayList.) (.add …)`, `Properties`, `List/of`, `Collections/singletonList` |
-| Mapa ou vetor nativo em `ObjectMapper.writeValueAsString` | `{:kind :jvm-unsupported-value, :message "valor nativo sem equivalente Java na ponte"}` | Árvore de `JsonNode` montada nó a nó (`padaria.json/escrever`) |
-| Array de bytes nativa passada ao Java (`MessageDigest`, `Arrays/toString`, `SecureRandom.nextBytes`) | `:jvm-unsupported-value` ou `NullPointerException` | Os bytes nascem no Java: `HexFormat.parseHex` cria o `byte[]`, e `nextBytes` o preenche (`padaria.seguranca`) |
-| `byte[]`, `char[]` ou `int[]` devolvido pelo Java | Fica como handle. `count` dá 0; `alength`/`aget` falham com `:unsupported-host-call`; o `int[]` de `executeBatch` é ilegível | `HexFormat.formatHex` para ler bytes; o projeto não usa `executeBatch` |
-| Base64 do registro nativo com `byte[]` Java | O handle chega como `nil` | `HexFormat` |
-| `count` sobre handle (`ArrayList`) | Devolve 0, sem erro | `.size` |
-| `get` sobre handle de `HashMap` | Devolve `nil`, sem erro | `.get` |
-| `List` devolvida pelo Java | Continua handle (`vector?` dá `false`) | `.iterator` + `.hasNext`/`.next` num `loop` |
-| `=` entre handles equivalentes | Compara referência: `(= (List/of "a") (List/of "a"))` dá `false`. Dois UUIDs iguais em `into #{}` dão 2 elementos, e um handle usado como chave de mapa nativo não é encontrado | Comparar `str`; usar `.compareTo` em `BigDecimal`; não usar handles como chave |
-| `class`/`type` de handle | `"java.lang.Object"` | `(.getName (.getClass x))` |
-| Método varargs (`List/of` com 12 argumentos) | `No matching method of found taking 12 args`. Só as sobrecargas de aridade fixa do JDK (até 10) funcionam | Montar com `ArrayList` |
-| Iterador de classe não pública (`ObjectNode.fieldNames()` → `LinkedHashMap$LinkedHashIterator`) | `IllegalAccessException` | Parser streaming do Jackson (`padaria.json/ler`) |
-| `ex-message` de algumas exceções Java (ex.: `JsonEOFException`) | `nil` | `(or (ex-message e) (.getMessage e))` |
-| `System/getProperty "java.version"` | Compila, mas devolve `nil` | Não usado |
+| Mapa, vetor ou função nativa como argumento Java | **DONE** para a passagem silenciosa de `null`. A ponte rejeita o valor antes de chamar Java e informa `:index` e `:native-type` em `:jvm-unsupported-value`. O argumento explícito `nil` passa como `null` | `Properties`, `List/of` e árvore de `JsonNode` |
+| `byte[]` nos dois sentidos | **DONE** — `String.getBytes`, `MessageDigest.digest`, `Arrays.toString` e cópia de volta de `SecureRandom.nextBytes` verificados | `padaria.seguranca` usa `byte-array`; o cache mantém o `ByteBuffer` na JVM durante o hash |
+| Arrays Java de outros tipos | **DONE** — `alength` de `char[]`, `vec` de `char[]` e `int[]`, e `count` do `int[]` de `executeBatch` verificados. `into-array`, `to-array`, `make-array`, `aget` e `aset` funcionam com a ponte | A aplicação continua executando instruções JDBC individualmente |
+| Base64 via `Base64/getEncoder` em receptor do registro nativo | A codificação com `.encodeToString` falha com `:jvm-unsupported-value` no receptor ([#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739)). A decodificação com `Base64/getDecoder` passou | `HexFormat` para transportar bytes como texto hexadecimal |
+| `count` de `ArrayList` e `get` de `HashMap` | **DONE** — devolvem o tamanho e o valor do objeto | Disponíveis diretamente pelo core |
+| `List`, `Iterable` e `Map` Java | **DONE** para iteração. `List` continua sendo um handle e `vector?` devolve `false`. A ponte percorre `Iterable` de forma ávida e converte entradas de `Map` em vetores `[k v]` | O consumidor Kafka percorre o resultado de `poll` |
+| Igualdade e busca por handles equivalentes | **DONE** — listas Java de mesmo conteúdo comparam como iguais e uma lista equivalente recupera o valor de uma chave de mapa nativo | As contas monetárias continuam em `BigDecimal` |
+| Sobrecargas ambíguas | **DONE** para a escolha dependente da ordem dos métodos. `(.print writer nil)` lança `:jvm-ambiguous-member` antes da chamada Java | Usar um argumento com tipo que identifique a sobrecarga |
+| Keywords nativas como argumento Java | **DONE** — `:a/b` chega como a string `"a/b"` | Suporte verificado com `ArrayList.add` |
+| `with-open` em recursos Java | **DONE** — a sonda confirmou o fechamento de um `PrintWriter` | `padaria.json/ler` usa `with-open` |
+| `class` e `type` de handle | Devolvem `"java.lang.Object"` | `(.getName (.getClass x))` |
+| Varargs Java | **DONE** para o array explícito, como `(Paths/get "a" (into-array String ["b" "c"]))`. `List/of` com 12 argumentos soltos continua falhando | `ArrayList` para a lista montada a partir de mais argumentos |
+| Iterador de classe não pública | **DONE** — `hasNext` e `next` funcionam no iterador de `ObjectNode.fieldNames()` | A leitura JSON em streaming preserva a precisão decimal |
+| `ex-message` em exceções Java | A sonda com `NumberFormatException` retorna a mensagem. Com `JsonEOFException`, `ex-message` retorna `nil` e `.getMessage` retorna a mensagem | `(or (ex-message e) (.getMessage e))` |
+| `System/getProperty "java.version"` | Compila e devolve `nil` | Sem uso na aplicação |
 
 Funcionou sem contorno:
 
@@ -109,19 +133,14 @@ Funcionou sem contorno:
 - **Sintaxe:** `doto`, `..`, `(. obj metodo)`, `new`, nome totalmente
   qualificado sem `import`, `instance?`, type hints e `pr-str` de handle.
 
-## 3. Ponte JVM: erros fatais
+## 3. Ponte JVM: operações antes fatais
 
-Os casos abaixo encerram o processo com código 1, mesmo dentro de
-`try`/`catch Throwable`. Não há como tratá-los:
-
-| Forma | Mensagem |
-|---|---|
-| `seq`, `doseq`, `into` ou `vec` sobre handle Java (`Iterable` do Jackson, array Java) | `erro: first: não é uma sequência` |
-| `(+ big-decimal 1)` | `erro: argumento não-numérico em +` |
-
-Regra adotada no projeto: um handle nunca é passado a funções de sequência ou
-de aritmética do core. Os laços usam `.iterator`, e as contas usam métodos de
-`BigDecimal`.
+- **DONE** — `seq`, `doseq`, `into` e `vec` funcionam com os objetos
+  Java verificados em `interop/fatais/`: um `JsonNode` iterável, uma lista
+  Java e um `char[]`.
+- **DONE** — a aritmética nativa com `BigDecimal` lança a exceção capturável
+  `:jvm-unsupported-operation` com `:op` e `:class`. Os cálculos do PDV
+  continuam usando métodos de `BigDecimal`.
 
 ## 4. Ponte JVM: callbacks, threads e tipos
 
@@ -129,7 +148,7 @@ de aritmética do core. Os laços usam `.iterator`, e as contas usam métodos de
   para Runnable`). Não há `Runnable`, `Function`, `Callback` do produtor
   Kafka nem `ConsumerRebalanceListener`.
 - `proxy` não existe (E0101).
-- `.forEach` com uma `fn` nativa lança `NullPointerException`: a `fn` não
+- `.forEach` com uma `fn` nativa lança `:jvm-unsupported-value`: a `fn` não
   vira `Consumer`.
 - `future` existe, mas executa de forma síncrona. `promise`, `agent` e
   `locking` não existem (E0101).
@@ -140,7 +159,7 @@ de aritmética do core. Os laços usam `.iterator`, e as contas usam métodos de
   e `RoundingMode/valueOf`.
 - Campos públicos não funcionam: `(.-x ponto)` e `(.x ponto)` dão `No
   matching method -x`. `set!` não existe.
-- `bean`, `memfn`, `into-array`, `bigdec`, `hash` e `cast` não existem.
+- `bean`, `memfn`, `bigdec`, `hash` e `cast` continuam indisponíveis.
 - `defmethod` com parâmetros desestruturados, como `[{:keys [total]} recebido]`
   ou `[[_ v]]`, não compila. A mensagem engana: E0101 `função não resolvida:
   defmethod`. Com parâmetros simples funciona, e o projeto desestrutura num
@@ -182,15 +201,15 @@ Issues: [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605) (me
 
 | Caso | Observado | Contorno |
 |---|---|---|
-| `(set coll)` | Se comporta como `hash-set`: `(set [1 2 2])` devolve `#{[1 2 2]}`, e `(set (keys m))` devolve `#{(:a :b)}`. Issue [#609](https://github.com/EwertonDCSilv/clojure-compiler/issues/609) | `(into #{} coll)` |
+| `(set coll)` | **DONE** — `(set (keys {:a 1 :b 2}))` devolve `#{:a :b}`. Issue [#609](https://github.com/EwertonDCSilv/clojure-compiler/issues/609) | O contorno histórico era `(into #{} coll)` |
 | `shuffle` | Não existe (E0101) | Fisher-Yates com `ThreadLocalRandom` (`padaria.ifood/embaralhar`) |
 | `(apply println …)` | E0100: `primitiva variádica println como valor ainda não é compilável` | `(println (str/join " " partes))` |
-| `format "%.2f"` | `format: diretiva não suportada %.` | `BigDecimal.setScale` e `NumberFormat` |
+| `format "%.2f"` | **DONE** — precisão funciona com `%f` e `%e`; `(format "%.2f" 2.675)` devolve `"2.68"` | Valores monetários continuam em `BigDecimal` e `NumberFormat` |
 | `clojure.test` | Não suportado | Verificador mínimo em `test/padaria/teste.clj` |
 | Operações de bits (`bit-and`, `bit-xor`, `bit-shift-left`) | Não existem (E0101). Issue [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) | XOR aritmético com `quot`/`mod` (`padaria.pix/xor`) |
 | `rem` | Não existe (E0101). Issue [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) | `mod` e `quot`, com operandos não negativos |
-| Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. **Resolvido** na imagem `sha-eb27a75` (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)): `0x1021`, octal `017` e `\u00e9` são lidos como na JVM | Nenhum: `padaria.pix` usa `0x1021` e `0xFFFF` |
-| Comparação com 3 ou mais argumentos (`(<= 0 h 23)`) | E0105 `aridade inválida para primitiva (3 args)` | Duas comparações com `and` (`padaria.model.promocao`) |
+| Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. **DONE** desde a imagem `sha-eb27a75` (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)): `0x1021`, octal `017` e `\u00e9` são lidos como na JVM | Nenhum: `padaria.pix` usa `0x1021` e `0xFFFF` |
+| Comparação com três argumentos | **DONE** — `(<= 0 1 2)` compilou e devolveu `true` | O código de promoções ainda usa duas comparações com `and` |
 | Transdutores | `transduce` e `sequence` não existem (E0101). `(into [] (map inc) xs)` dá E0103 `aridade errada ao chamar into: recebeu 3`. Issue [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) | `(into #{} (map f xs))`, `mapv` e `reduce` |
 | `parse-long`, `parse-double` | Não existem (E0101). Issue [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) | `Long/parseLong` dentro de `try` |
 | `frequencies`, `update-vals`, `update-keys`, `not-empty`, `partition-all`, `iterate`, `cycle`, `keep-indexed`, `max-key`, `tree-seq`, `trampoline`, `run!`, `rand-nth`, `random-uuid`, `abs` | Não existem (E0101). Issues [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547) e [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554) | `reduce`, `group-by`, `loop`/`recur`, `doseq` e `(when (seq x) x)` |
@@ -204,29 +223,21 @@ Funcionaram sem contorno: `group-by`, `reduce-kv`, `juxt`, `cond->`, `keep`,
 
 ## 7. Locale
 
-Depois que a JVM é carregada, o runtime nativo passa a formatar doubles
-conforme o `LC_NUMERIC` do processo. Com `LC_NUMERIC=pt_BR.UTF-8`, que é o
-valor desta máquina:
-
-```text
-antes da JVM:  12.5 0.1
-depois da JVM: 12,5.0 0,1.0 2,5.0
-```
-
-Com `LC_NUMERIC=C.UTF-8`, a saída continua `12.5 0.1 2.5`. A causa provável é
-que a JVM chama `setlocale` ao iniciar e o runtime formata doubles com a
-biblioteca C; isso não foi verificado no código.
-
-Contorno: o `Makefile` exporta `LC_NUMERIC=C.UTF-8`. Ao rodar os binários
-fora do `make`, exporte a mesma variável. A aplicação evita doubles de
-qualquer forma: dinheiro circula como string decimal.
+**DONE** — com `LC_NUMERIC=pt_BR.UTF-8` e sem `LC_ALL`, a sonda
+imprimiu `12.5` antes e depois da inicialização da JVM. Nas imagens
+anteriores, a mesma saída podia virar `12,5.0` após a primeira chamada
+Java. A ponte restaura o locale numérico C ao iniciar a JVM
+([#607](https://github.com/EwertonDCSilv/clojure-compiler/issues/607)).
+O Makefile ainda exporta `LC_NUMERIC=C.UTF-8`.
 
 ## 8. Build
 
-- `build -o` com caminho relativo dentro de um subdiretório falha com `erro
-  ao escrever objeto: No such file or directory (os error 2)`, mesmo quando o
-  diretório existe. Com caminho absoluto funciona, e o `Makefile` usa só
-  caminhos absolutos.
+- **DONE** para `build relativo.clj -o ./relativo` a partir de um
+  subdiretório. Com `-o aninhado/relativo`, mesmo com a pasta de destino
+  criada, o build ainda falha na escrita do objeto temporário
+  ([#339](https://github.com/EwertonDCSilv/clojure-compiler/issues/339),
+  [#450](https://github.com/EwertonDCSilv/clojure-compiler/issues/450)).
+  O Makefile usa caminhos absolutos.
 - O classpath de `--jvm-classpath` fica embutido no binário com caminhos
   absolutos. Mover `lib/` ou o projeto exige recompilar, ou definir
   `CLJN_JVM_CLASSPATH` na execução, que substitui o classpath gravado. A
@@ -259,34 +270,34 @@ qualquer forma: dinheiro circula como string decimal.
   alcançável de fora, nem pelo `ports` do Compose. Contorno do modo container
   (`docker/app-entrypoint.sh`): o web escuta em `127.0.0.1:8081`, e um
   `socat` em `0.0.0.0:8080` repassa as conexões. O custo é um processo e um
-  salto a mais por conexão. A v0.0.4 também oferece bind IPv4 explícito na
-  primitiva `http-server-open`; a aplicação ainda usa o loopback.
-- **Atualização verificada em 11/12/2026:** a v0.0.4 mantém HTTP/1.1
+  salto a mais por conexão. **DONE** para a restrição do compilador ao
+  loopback: desde a v0.0.4, `http-server-open` aceita um endereço IPv4
+  explícito. O PDV ainda usa loopback e `socat`.
+- **DONE** desde a v0.0.4: o servidor mantém HTTP/1.1
   persistente por padrão e multiplexa as conexões com epoll. Foi comprovado
-  o reuso do mesmo socket no servidor em execução. O relato anterior de
-  `connection: close` obrigatório era histórico e não descrevia essa imagem.
-  `Connection: close` do cliente, HTTP/1.0 e rejeições de protocolo fecham a
-  conexão. O runtime limita cada conexão a 1.000 respostas e 30 s ociosa,
+  o reuso do mesmo socket no servidor em execução. `Connection: close` do
+  cliente, HTTP/1.0 e rejeições de protocolo fecham a conexão. O runtime limita cada conexão a 1.000 respostas e 30 s ociosa,
   mantendo o limite de 64 KiB por requisição. O comparativo explícito fica
   em `docs/keepalive.md`.
-- Os headers da resposta são um mapa com chaves keyword, então só cabe um
-  `Set-Cookie` por resposta.
+- **DONE** desde a v0.0.4 — `serialize-http-response` aceita um vetor de
+  strings em `:set-cookie` e emite uma linha por valor.
 - Não há streaming nem SSE: cada resposta sai inteira. A lista de pedidos e o
   painel consultam o backend a cada 5 s e 30 s, respectivamente.
 - Depois de 30 s ocioso, o `accept` lança `{:kind :accept-timeout}`. O laço
   em `padaria.http.server` trata isso e volta a esperar.
 - SIGINT/SIGTERM fazem o `accept` devolver `nil`, e o servidor fecha o banco
   e o produtor Kafka no `finally`.
-- O worker não usa o servidor HTTP e não tem esse tratamento: Ctrl+C encerra
+- **DONE** no compilador ([#647](https://github.com/EwertonDCSilv/clojure-compiler/issues/647)):
+  programas sem HTTP podem instalar `process-stop-handler!` e consultar
+  `process-stop-requested?` para sair pelo caminho normal. O worker do PDV
+  ainda não usa essas primitivas: Ctrl+C encerra
   o processo com código 130 sem executar o `finally`. Os offsets do lote em
   andamento não são confirmados, o lote é reprocessado na execução seguinte, e
   a gravação idempotente absorve as repetições.
 - Em container, o `docker stop` manda SIGTERM, e o efeito é o mesmo: worker e
   tarefas saem na hora, com código 143, enquanto o web sai com 0. Sem o
   `close`, o consumidor não sai do grupo, e o Kafka só o remove quando a
-  sessão expira (45 s). Até lá, um worker novo não recebe partições. Um smoke
-  rodado logo após `make docker-down` falhou assim; `make docker-smoke`
-  agora espera o grupo ficar vazio.
+  sessão expira (45 s). Até lá, um worker novo não recebe partições. Esse atraso afeta a retomada de um consumidor no mesmo grupo.
 
 ## 10. Limitações da aplicação (escopo, não do compilador)
 
@@ -303,8 +314,9 @@ qualquer forma: dinheiro circula como string decimal.
   Duplicatas são descartadas por `ifood_id UNIQUE` com `ON CONFLICT DO
   NOTHING`, o que também consome valores da sequência: os ids dos pedidos
   podem pular números.
-- **Um worker por vez.** `make worker` e `make smoke` usam o mesmo consumer
-  group (`padaria-worker`); se rodarem juntos, um rouba partições do outro.
+- **DONE** para a colisão padrão entre o smoke e o worker. O smoke usa
+  um grupo próprio (`padaria-smoke-<pid>`), configurável com
+  `SMOKE_KAFKA_GROUP`. Foi executado em containers com esse grupo.
 - **Estoque.** Toda mudança passa pelo livro `movimentos_estoque`. Venda no
   caixa e perda acima do saldo são recusadas (422). Já o pedido do iFood é
   aceito mesmo acima do estoque e zera o produto. Itens com `externalCode`

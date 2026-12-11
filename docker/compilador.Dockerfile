@@ -10,9 +10,9 @@
 # digest aqui: scripts/clojure-native-docker.sh etiqueta a imagem local com o
 # hash deste arquivo e a reconstrói sozinho.
 #
-# - clojure-native: versão v0.0.4, digest verificado em 11/12/2026.
+# - clojure-native: edge da master, digest verificado em 11/12/2026.
 # - JDK: Eclipse Temurin 21.0.13.1+2 (sem jmods nem man, que o build não usa).
-ARG CLJN_IMAGEM=ghcr.io/ewertondcsilv/clojure-compiler:v0.0.4@sha256:d14805418dcc898f257cd3774878778cf40a60062343083df202eb399d352ec9
+ARG CLJN_IMAGEM=ghcr.io/ewertondcsilv/clojure-compiler:edge@sha256:02caea83bd91af2542a40227341d6c7695f726416dd09f802126486b93e1bd5f
 ARG JDK_IMAGEM=eclipse-temurin:21-jdk@sha256:e96f80a2a47215f3bab2927bbdae032cbd0bee7a402a5efd0a6b55e8dc55771a
 
 FROM ${JDK_IMAGEM} AS jdk

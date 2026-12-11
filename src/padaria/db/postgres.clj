@@ -140,10 +140,12 @@
   tornam as versões anteriores inacessíveis após o commit."
   ([db chave ttl f] (com-cache db chave ttl f (fn [_] true)))
   ([db chave ttl f guardar?]
+   (com-cache db chave ttl f guardar? nil))
+  ([db chave ttl f guardar? codec]
    (if (or (:tx-conexao db) (not (cache/ativo? (:cache db))))
      (f)
      (cache/buscar! (:cache db) [(:url db) (:user db) chave]
-                    (versao-cache db) ttl f guardar?))))
+                    (versao-cache db) ttl f guardar? codec))))
 
 (defn executar!
   "Executa o comando `sql` (INSERT/UPDATE/DELETE) e devolve as linhas afetadas."

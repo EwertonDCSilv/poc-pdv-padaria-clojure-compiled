@@ -275,7 +275,7 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 
 | Peça | Tecnologia |
 |---|---|
-| Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler:v0.0.4` (digest fixado em 11/12/2026), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
+| Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler:edge` (master `628676d`, digest fixado em 11/12/2026), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
 | Containers da aplicação | Imagem `randon-cljn-app` sobre `eclipse-temurin:21-jre` (fixada por digest), com `socat` para publicar a porta do web e o `tini` do Docker (`init: true`) como PID 1 |
 | HTTP | Servidor nativo do runtime (`http-server-open/accept/respond/close`), chamado diretamente, sem Pedestal |
 | Banco | PostgreSQL 16 em Docker, via JDBC (`org.postgresql` 42.7.15) |
@@ -316,7 +316,8 @@ executa o `clojure-native` da imagem publicada pelo projeto do compilador:
 
 - **Imagem.** `docker/compilador.Dockerfile` parte de
   `ghcr.io/ewertondcsilv/clojure-compiler`, fixada pelo digest da tag
-  `v0.0.4` (a quarta versão publicada; não existe uma tag literal `v4`).
+  `edge` para o commit `628676d` da `master`. Esse snapshot inclui as
+  correções da ponte JVM registradas em [Unreleased](https://github.com/EwertonDCSilv/clojure-compiler/blob/628676d1fdc6e16285d343c63f9f46adf5784cb5/CHANGELOG.md).
   A imagem publicada não traz
   JDK, e `--jvm-interop` precisa de `javac` e dos headers JNI no build; por
   isso o Dockerfile copia o JDK 21 do Eclipse Temurin, também fixado por

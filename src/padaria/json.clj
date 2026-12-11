@@ -1,14 +1,7 @@
 ;; padaria.json — adaptador JSON sobre Jackson (papel do cheshire no Clojure/JVM).
 ;;
-;; Limites da ponte que moldam este código (ver LIMITACOES.md):
-;; - coleções nativas não atravessam para o Java, então não dá para chamar
-;;   ObjectMapper.writeValueAsString com um mapa Clojure: a árvore é montada
-;;   nó a nó com JsonNodeFactory;
-;; - o iterador de ObjectNode.fieldNames() (LinkedHashMap) lança
-;;   IllegalAccessException na ponte, então a leitura usa o JsonParser de
-;;   streaming, que só expõe classes públicas;
-;; - `=` entre handles de enum compara a referência, então os tokens são
-;;   comparados pelo nome (.name).
+;; A escrita monta a árvore Jackson com JsonNodeFactory. A leitura em
+;; streaming preserva a precisão decimal sem passar por double.
 ;; Números com fração viram strings decimais exatas ("4.50"): o runtime nativo
 ;; não tem BigDecimal e double perderia centavos.
 (ns padaria.json
@@ -72,10 +65,8 @@
   keyword, arrays -> vetores, inteiros -> long, frações -> string decimal.
   Lança a exceção do Jackson (JsonProcessingException) para JSON malformado."
   [s]
-  (let [p (.createParser (json-factory) s)]
-    (try
-      (ler-valor p (token p))
-      (finally (.close p)))))
+  (with-open [p (.createParser (json-factory) s)]
+    (ler-valor p (token p))))
 
 ;; ---------------------------------------------------------------- escrita
 

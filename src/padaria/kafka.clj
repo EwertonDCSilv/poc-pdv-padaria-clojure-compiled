@@ -71,11 +71,7 @@
   "Faz poll por até `ms` milissegundos e devolve um vetor de registros
   {:topico :particao :offset :chave :valor}."
   [consumidor ms]
-  (let [it (.iterator (.poll consumidor (Duration/ofMillis ms)))]
-    (loop [acc []]
-      (if (.hasNext it)
-        (recur (conj acc (registro (.next it))))
-        acc))))
+  (into [] (map registro (.poll consumidor (Duration/ofMillis ms)))))
 
 (defn confirmar!
   "Commit síncrono dos offsets do último poll."

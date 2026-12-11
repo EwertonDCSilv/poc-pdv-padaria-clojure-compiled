@@ -1,10 +1,6 @@
 ;; padaria.seguranca — hash de senha (PBKDF2) e tokens aleatórios via JCA.
 ;;
-;; Arrays de bytes nativos não atravessam a ponte JVM (chegam como null), e
-;; byte[] devolvido pelo Java não é legível no nativo (count dá 0, seq/vec
-;; derrubam o processo). Por isso todos os bytes ficam do lado Java: o sal é
-;; gerado com SecureRandom.nextBytes sobre um byte[] Java (criado por
-;; HexFormat.parseHex) e só hexadecimal cruza a fronteira.
+;; A ponte JVM copia as alterações de SecureRandom.nextBytes de volta para o buffer nativo.
 (ns padaria.seguranca
   (:require [clojure.string :as str])
   (:import (java.security MessageDigest SecureRandom)
@@ -24,9 +20,9 @@
 (defn- hex [] (HexFormat/of))
 
 (defn- bytes-aleatorios
-  "byte[] Java (handle) com `n` bytes de SecureRandom."
+  "Array com `n` bytes de SecureRandom."
   [n]
-  (let [buf (.parseHex (hex) (str/join "" (repeat (* 2 n) "0")))]
+  (let [buf (byte-array n)]
     (.nextBytes (secure-random) buf)
     buf))
 
@@ -36,7 +32,7 @@
   (.formatHex (hex) (bytes-aleatorios 32)))
 
 (defn- derivar
-  "Chave PBKDF2 (byte[] Java) da `senha` com o sal `sal` (byte[] Java)."
+  "Chave PBKDF2 (byte[]) da `senha` com o sal `sal` (byte[])."
   [senha sal n]
   (let [spec (PBEKeySpec. (.toCharArray senha) sal n bits-chave)]
     (try
@@ -52,7 +48,7 @@
 
 (defn senha-confere?
   "Verdadeiro se `senha` gera o mesmo hash que `armazenado`. A comparação usa
-  MessageDigest/isEqual (tempo constante) sobre byte[] Java."
+  MessageDigest/isEqual (tempo constante) sobre os arrays de bytes."
   [senha armazenado]
   (let [[esquema n sal esperado] (str/split (str armazenado) #"\$")]
     (if (and (= esquema "pbkdf2-sha256") n sal esperado)

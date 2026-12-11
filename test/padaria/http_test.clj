@@ -1,6 +1,7 @@
 ;; padaria.http-test — roteador, requisição, cookies e respostas.
 (ns padaria.http-test
-  (:require [padaria.http.request :as request]
+  (:require [clojure.string :as str]
+            [padaria.http.request :as request]
             [padaria.http.cache :as cache]
             [padaria.http.response :as resp]
             [padaria.http.router :as router]
@@ -55,12 +56,31 @@
              (boolean (re-find #"^s=; .*Max-Age=0$"
                                (get-in (resp/apagar-cookie (resp/redirecionar "/") "s") [:headers :set-cookie])))))
 
+(defn- testar-cache-corpo []
+  (let [resposta {:status 200 :headers {:content-type "text/html" :x-teste "João"}
+                  :body ""}
+        corpo (str "\n{\"ação\":\"🥐\"}\n\u0000" (apply str (repeat 70000 "x")))]
+    (verificar "codec preserva corpo vazio e metadados Unicode" resposta
+               (cache/decodificar (cache/codificar resposta)))
+    (let [resposta (assoc resposta :body corpo)
+          entrada (cache/codificar resposta)]
+      (verificar "codec preserva corpo opaco grande com Unicode, quebra de linha e NUL"
+                 resposta (cache/decodificar entrada))
+      (verificar "entrada guarda o corpo sem escapes JSON" true (str/ends-with? entrada corpo))
+      (verificar "codec recusa formato antigo, truncamento e cookie"
+                 [:invalido :invalido :invalido]
+                 (mapv #(try (cache/decodificar %) (catch Exception _ :invalido))
+                       [(json/escrever resposta)
+                        (subs entrada 0 (dec (count entrada)))
+                        (cache/codificar (assoc-in resposta [:headers :Set-Cookie] "sessao=x"))])))))
+
 (defn testar
   "Executa os casos da camada HTTP."
   []
   (testar-roteador)
   (testar-requisicao)
   (testar-cookies)
+  (testar-cache-corpo)
   (let [req {:method :get :uri "/produtos" :query {:q "pão"}
              :headers {:accept "application/json"}
              :usuario {:id 1 :papel "admin" :terminal_id 2}}

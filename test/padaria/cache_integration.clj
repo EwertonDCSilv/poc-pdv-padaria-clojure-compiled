@@ -6,6 +6,7 @@
             [padaria.config :as config]
             [padaria.db.migracoes :as migracoes]
             [padaria.db.postgres :as pg]
+            [padaria.http.cache :as http-cache]
             [padaria.repository.caixa :as caixas]
             [padaria.teste :refer [verificar concluir]])
   (:import (java.util UUID)
@@ -32,6 +33,26 @@
       (cache/buscar! a :nulo "1" 1000 (fn [] nil) (fn [_] true))
       (verificar "nil em cache não é miss" nil
                  (cache/buscar! b :nulo "1" 1000 (fn [] :indevido) (fn [_] true)))
+      (finally (cache/fechar! a) (cache/fechar! b)))))
+
+(defn- testar-corpo-http [cfg]
+  (let [a (cache/criar cfg)
+        b (cache/criar cfg)
+        n (atom 0)
+        resposta {:status 200 :headers {:content-type "application/json"}
+                  :body "{\"ação\":\"🥐\"}\n\u0000"}
+        codec [http-cache/codificar http-cache/decodificar]
+        calcular #(do (swap! n inc) resposta)
+        ler #(cache/buscar! % :corpo-http "1" 5000 calcular http-cache/guardar? codec)
+        chave (cache/chave (:cache-prefixo cfg) :corpo-http "1")]
+    (try
+      (verificar "resposta HTTP consultada na origem" resposta (ler a))
+      (verificar "Redis preserva corpo bruto com Unicode e NUL" resposta (ler b))
+      (verificar "segundo cliente atende pelo cache HTTP" 1 @n)
+      (.psetex @(:cliente a) chave 5000 "entrada truncada")
+      (verificar "entrada inválida consulta a origem" resposta (ler b))
+      (verificar "entrada inválida é substituída sem suspender o Redis" resposta (ler a))
+      (verificar "apenas um recálculo após entrada inválida" 2 @n)
       (finally (cache/fechar! a) (cache/fechar! b)))))
 
 (defn- testar-falha [cfg]
@@ -115,6 +136,7 @@
       db (pg/criar cfg)]
   (try (migracoes/aplicar! db) (finally (pg/fechar! db)))
   (testar-redis cfg)
+  (testar-corpo-http cfg)
   (testar-falha cfg)
   (testar-banco cfg)
   (testar-lock cfg)

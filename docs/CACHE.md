@@ -31,9 +31,43 @@ Senhas, tokens e respostas de login não entram no cache.
 ## Consultas e atualizações
 
 O ponto explícito de definição é `pg/com-cache`, ao lado da consulta no
-repositório ou no adaptador HTTP. O valor é JSON, com chaves opacas SHA-256.
-Miss calcula uma vez; falha no Redis consulta o banco e suspende novas
+repositório ou no adaptador HTTP. As chaves são opacas (SHA-256). Consultas
+armazenam JSON. Respostas HTTP usam uma chave de formato versionada e um
+único valor Redis: uma linha JSON com status, cabeçalhos e tamanho, seguida
+do corpo textual bruto. O Jackson lê apenas a primeira linha num acerto.
+`PSETEX` grava a resposta inteira e o TTL. Entradas inválidas ou incompatíveis
+são tratadas como miss e recalculadas.
+
+Miss calcula uma vez. Falha no Redis consulta o banco e suspende novas
 tentativas por cinco segundos. Exceções do cálculo propagam normalmente.
+
+### Comparação do catálogo
+
+Sete pares de rodadas de 3 s, alternando a ordem das imagens, com 500 produtos,
+20 mil vendas, oito conexões HTTP persistentes e o web limitado a 512 MiB.
+Os status, cabeçalhos e corpos conferidos foram idênticos para JSON
+(66.026 bytes) e HTML (197.170 bytes). A carga JSON completou 36.276 respostas
+sem erros HTTP ou de socket.
+
+| Mediana por rodada | Envelope JSON | Corpo bruto |
+|---|---:|---:|
+| Requisições/s | 750 | 1.024 |
+| CPU do web por requisição | 1.393 µs | 1.044 µs |
+| Bytes enviados pelo Redis por requisição | 76.473 | 66.351 |
+| GET no Redis por requisição | 1,004 | 1,003 |
+| RAM útil média do web | 112,1 MiB | 108,2 MiB |
+| p99 | 775,31 ms | 773,28 ms |
+
+O p99 variou de 21 a 819 ms com o envelope JSON e de 12 a 795 ms com o
+corpo bruto. São medições locais em janelas curtas. Os dados brutos desta
+execução estão em `target/cache-corpo-benchmark/resultados.json`.
+
+Em gravações JFR separadas de 5 s, o Jackson apareceu em
+`_decodeEscaped` em 21 de 39 amostras de execução antes da mudança e em
+zero de sete depois. A amostra curta serve para inspecionar o caminho de
+leitura. As gravações ficam em `target/cache-corpo-perfil/`.
+
+### Geração e invalidação
 
 A geração da chave inclui banco, identidade JDBC, início do servidor
 PostgreSQL e seu snapshot MVCC atual. Esse
