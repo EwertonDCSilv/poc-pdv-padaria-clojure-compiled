@@ -1,0 +1,581 @@
+{
+  "date": "2026-12-11",
+  "compiler_revision": "732efac24c90762393915ae18d768f57f940c19e",
+  "profile": {
+    "elf_sha256": "795ebadd59a2d69f73e855aa3752d2f72ff67310e192fe371d9130767e56eb33",
+    "catalog_sha256": "d6450ac5b3d61516b5cc275803bdd663ebd9849d7fe9e5675068ac65db6d2ddf",
+    "catalog_bytes": 66026,
+    "uid": 1000,
+    "note": "perf/JFR enabled: diagnostic rates, not capacity measurements"
+  },
+  "application_image": "sha256:75b458c4e88bce2177b5e9874e995b9cc0b7763ed9373fbc5d151746f575c8d4",
+  "analysis": {
+    "catalog_cache": {
+      "native_self_cycles_percent": {
+        "jb_string": 11.91,
+        "jb_text": 7.02,
+        "gc_collect": 6.02,
+        "obj_alloc": 1.62,
+        "cljn_vec_empty": 0.4,
+        "cljn_cons": 0.36,
+        "cljn_vec_of": 0.34,
+        "gc_mark": 0.27,
+        "cljn_equal_raw": 0.22,
+        "rxm_add": 0.14,
+        "cljn_map_assoc": 0.13,
+        "pv_nth": 0.12
+      },
+      "string_conversion_self_percent": 18.93,
+      "java_gc_events": 3056,
+      "allocation_sample_estimated_bytes": {
+        "java/lang/reflect/Method": 35503766408,
+        "[B": 6242725752,
+        "[C": 827347968,
+        "[Ljava/lang/reflect/Method;": 329496784,
+        "java/lang/String": 252263368,
+        "[Ljava/util/concurrent/ConcurrentHashMap$Node;": 18005336,
+        "[Ljava/lang/Object;": 9964616,
+        "java/lang/ref/WeakReference": 5973552
+      },
+      "getMethods_sample_estimated_bytes": 35833263192,
+      "jfr_execution_leaf_counts": {
+        "com/fasterxml/jackson/core/json/ReaderBasedJsonParser._decodeEscaped": 74,
+        "com/fasterxml/jackson/core/util/TextBuffer.contentsAsString": 24,
+        "java/lang/String.<init>": 23,
+        "cljn/bridge/Invoke.subsumes": 15,
+        "com/fasterxml/jackson/core/json/ReaderBasedJsonParser._finishString2": 14,
+        "com/fasterxml/jackson/core/util/TextBuffer.getCurrentSegment": 2,
+        "com/fasterxml/jackson/core/util/TextBuffer.finishCurrentSegment": 2,
+        "java/lang/AbstractStringBuilder.appendChars": 1
+      },
+      "http_diagnostic_only": [
+        {
+          "requests": 11310,
+          "duration_us": 16006165,
+          "p50_us": 10433,
+          "p95_us": 20236,
+          "p99_us": 101819,
+          "nao_200": 0,
+          "connection_close": 8
+        }
+      ],
+      "limits": "cycles:u self samples; JIT symbols unresolved; JFR weights estimate allocation, not RSS; profiler enabled"
+    },
+    "health": {
+      "native_self_cycles_percent": {
+        "gc_collect": 15.93,
+        "obj_alloc": 4.3,
+        "cljn_cons": 1.55,
+        "jb_string": 1.08,
+        "cljn_vec_of": 0.79,
+        "cljn_vec_empty": 0.71,
+        "rxm_exec": 0.71,
+        "rxm_add": 0.65,
+        "gc_mark": 0.55,
+        "cljn_parse_http_request": 0.37,
+        "cljn_equal_raw": 0.3,
+        "clojure_core__reduce-items": 0.3
+      },
+      "string_conversion_self_percent": 1.1300000000000001,
+      "java_gc_events": 3891,
+      "allocation_sample_estimated_bytes": {
+        "java/lang/reflect/Method": 68357836824,
+        "[Ljava/lang/reflect/Method;": 1721411264,
+        "[Ljava/lang/Object;": 468974816,
+        "[Ljava/lang/Class;": 383944120,
+        "[B": 108047248,
+        "java/lang/ref/WeakReference": 25007336,
+        "[C": 18857768,
+        "java/lang/String": 18383880
+      },
+      "getMethods_sample_estimated_bytes": 70079248088,
+      "jfr_execution_leaf_counts": {
+        "sun/invoke/util/ValueConversions.unboxInteger": 1
+      },
+      "http_diagnostic_only": [
+        {
+          "requests": 42230,
+          "duration_us": 16004078,
+          "p50_us": 2708,
+          "p95_us": 5081,
+          "p99_us": 6352,
+          "nao_200": 0,
+          "connection_close": 40
+        }
+      ],
+      "limits": "cycles:u self samples; JIT symbols unresolved; JFR weights estimate allocation, not RSS; profiler enabled"
+    },
+    "catalog_no_cache": {
+      "native_self_cycles_percent": {
+        "gc_collect": 8.18,
+        "obj_alloc": 2.57,
+        "cljn_vec_of": 1.03,
+        "gc_mark": 0.72,
+        "jb_string": 0.63,
+        "cljn_vec_empty": 0.56,
+        "cljn_cons": 0.43,
+        "padaria_db_postgres__ler-valor": 0.38,
+        "clojure_core__reduce-items": 0.29,
+        "padaria_json__no": 0.27,
+        "jb_op": 0.24,
+        "__lambda_63": 0.23
+      },
+      "string_conversion_self_percent": 0.81,
+      "java_gc_events": 12474,
+      "allocation_sample_estimated_bytes": {
+        "java/lang/reflect/Method": 90880255968,
+        "[Ljava/lang/reflect/Method;": 3194538392,
+        "[Ljava/lang/Object;": 768859728,
+        "[B": 706760984,
+        "[Ljava/lang/Class;": 296734024,
+        "java/lang/ref/WeakReference": 48153792,
+        "java/util/ArrayList": 41775664,
+        "java/lang/StringBuilder": 36200904
+      },
+      "getMethods_sample_estimated_bytes": 94074794360,
+      "jfr_execution_leaf_counts": {
+        "com/fasterxml/jackson/core/json/WriterBasedJsonGenerator._verifyValueWrite": 3,
+        "cljn/bridge/Invoke.invoke": 2,
+        "com/fasterxml/jackson/databind/node/ArrayNode.serialize": 1,
+        "java/lang/AbstractStringBuilder.appendChars": 1,
+        "com/fasterxml/jackson/core/JsonFactory._getBufferRecycler": 1
+      },
+      "http_diagnostic_only": [
+        {
+          "requests": 339,
+          "duration_us": 16019080,
+          "p50_us": 44849,
+          "p95_us": 62249,
+          "p99_us": 79341,
+          "nao_200": 0,
+          "connection_close": 0
+        }
+      ],
+      "limits": "cycles:u self samples; JIT symbols unresolved; JFR weights estimate allocation, not RSS; profiler enabled"
+    },
+    "sales": {
+      "native_self_cycles_percent": {
+        "gc_collect": 9.35,
+        "obj_alloc": 2.41,
+        "cljn_cons": 0.87,
+        "gc_mark": 0.65,
+        "jb_string": 0.53,
+        "cljn_vec_empty": 0.51,
+        "padaria_db_postgres__ler-linha": 0.5,
+        "padaria_db_postgres__ler-valor": 0.45,
+        "cljn_vec_of": 0.43,
+        "clojure_core__reduce-items": 0.27,
+        "jb_op": 0.2,
+        "cljn_vec_conj": 0.17
+      },
+      "string_conversion_self_percent": 0.5700000000000001,
+      "java_gc_events": 21981,
+      "allocation_sample_estimated_bytes": {
+        "java/lang/reflect/Method": 216411083776,
+        "[Ljava/lang/reflect/Method;": 8191861504,
+        "java/lang/String": 1703921048,
+        "java/lang/ref/WeakReference": 914101160,
+        "[B": 664945168,
+        "[Ljava/lang/Object;": 452440400,
+        "[Ljava/lang/Class;": 258423072,
+        "java/lang/Long": 115946768
+      },
+      "getMethods_sample_estimated_bytes": 224602945280,
+      "jfr_execution_leaf_counts": {
+        "java/lang/reflect/AccessibleObject.isAnnotationPresent": 8,
+        "com/fasterxml/jackson/core/json/WriterBasedJsonGenerator.close": 2,
+        "java/time/LocalDateTime.now": 1,
+        "java/time/ZonedDateTime.getLong": 1,
+        "com/fasterxml/jackson/databind/ser/SerializerCache.getReadOnlyLookupMap": 1,
+        "com/fasterxml/jackson/core/base/GeneratorBase.close": 1,
+        "com/fasterxml/jackson/core/StreamReadConstraints.validateStringLength": 1
+      },
+      "http_diagnostic_only": [],
+      "limits": "cycles:u self samples; JIT symbols unresolved; JFR weights estimate allocation, not RSS; profiler enabled"
+    }
+  },
+  "sales": [
+    {
+      "caso": "venda_c1",
+      "rota": "/caixa/vendas",
+      "conexoes": 1,
+      "conexao": "keep-alive",
+      "requests": 716,
+      "vendas_confirmadas": 716,
+      "rps": 44.7,
+      "p50_ms": 21.63,
+      "p95_ms": 27.82,
+      "p99_ms": 31.01,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 716,
+        "estoque": -716,
+        "outbox": 716,
+        "auditoria": 716
+      },
+      "coerente": true
+    },
+    {
+      "caso": "venda_c8",
+      "rota": "/caixa/vendas",
+      "conexoes": 8,
+      "conexao": "keep-alive",
+      "requests": 744,
+      "vendas_confirmadas": 744,
+      "rps": 46.03,
+      "p50_ms": 168.13,
+      "p95_ms": 211.27,
+      "p99_ms": 222.14,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 744,
+        "estoque": -744,
+        "outbox": 744,
+        "auditoria": 744
+      },
+      "coerente": true
+    }
+  ],
+  "reflection_pairs": [
+    {
+      "round": 0,
+      "mode": "cached-method-control",
+      "calls": 100000,
+      "ns_per_call": 5.272,
+      "bytes_per_call": 0.0,
+      "checksum": 100000
+    },
+    {
+      "round": 0,
+      "mode": "v4-resolver",
+      "calls": 100000,
+      "ns_per_call": 803.783,
+      "bytes_per_call": 4832.0,
+      "checksum": 100000
+    },
+    {
+      "round": 1,
+      "mode": "v4-resolver",
+      "calls": 100000,
+      "ns_per_call": 793.873,
+      "bytes_per_call": 4832.0,
+      "checksum": 100000
+    },
+    {
+      "round": 1,
+      "mode": "cached-method-control",
+      "calls": 100000,
+      "ns_per_call": 6.472,
+      "bytes_per_call": 0.0,
+      "checksum": 100000
+    },
+    {
+      "round": 2,
+      "mode": "cached-method-control",
+      "calls": 100000,
+      "ns_per_call": 6.252,
+      "bytes_per_call": 0.0,
+      "checksum": 100000
+    },
+    {
+      "round": 2,
+      "mode": "v4-resolver",
+      "calls": 100000,
+      "ns_per_call": 940.01,
+      "bytes_per_call": 4832.0,
+      "checksum": 100000
+    },
+    {
+      "round": 3,
+      "mode": "v4-resolver",
+      "calls": 100000,
+      "ns_per_call": 1232.358,
+      "bytes_per_call": 4832.0,
+      "checksum": 100000
+    },
+    {
+      "round": 3,
+      "mode": "cached-method-control",
+      "calls": 100000,
+      "ns_per_call": 9.723,
+      "bytes_per_call": 0.0,
+      "checksum": 100000
+    },
+    {
+      "round": 4,
+      "mode": "cached-method-control",
+      "calls": 100000,
+      "ns_per_call": 9.99,
+      "bytes_per_call": 0.0,
+      "checksum": 100000
+    },
+    {
+      "round": 4,
+      "mode": "v4-resolver",
+      "calls": 100000,
+      "ns_per_call": 1353.981,
+      "bytes_per_call": 4832.0,
+      "checksum": 100000
+    },
+    {
+      "round": 5,
+      "mode": "v4-resolver",
+      "calls": 100000,
+      "ns_per_call": 1193.575,
+      "bytes_per_call": 4832.0,
+      "checksum": 100000
+    },
+    {
+      "round": 5,
+      "mode": "cached-method-control",
+      "calls": 100000,
+      "ns_per_call": 6.442,
+      "bytes_per_call": 0.0,
+      "checksum": 100000
+    },
+    {
+      "round": 6,
+      "mode": "cached-method-control",
+      "calls": 100000,
+      "ns_per_call": 6.317,
+      "bytes_per_call": 0.0,
+      "checksum": 100000
+    },
+    {
+      "round": 6,
+      "mode": "v4-resolver",
+      "calls": 100000,
+      "ns_per_call": 1105.557,
+      "bytes_per_call": 4832.0,
+      "checksum": 100000
+    }
+  ],
+  "strings_rounds": [
+    [
+      -3,
+      66026,
+      1000,
+      211059208,
+      66026
+    ],
+    [
+      -3,
+      1024,
+      1000,
+      7203811,
+      1024
+    ],
+    [
+      -3,
+      64,
+      1000,
+      4148472,
+      64
+    ],
+    [
+      -2,
+      64,
+      1000,
+      3928090,
+      64
+    ],
+    [
+      -2,
+      1024,
+      1000,
+      9176005,
+      1024
+    ],
+    [
+      -2,
+      66026,
+      1000,
+      208078563,
+      66026
+    ],
+    [
+      -1,
+      66026,
+      1000,
+      215359616,
+      66026
+    ],
+    [
+      -1,
+      1024,
+      1000,
+      5016374,
+      1024
+    ],
+    [
+      -1,
+      64,
+      1000,
+      1777140,
+      64
+    ],
+    [
+      0,
+      64,
+      1000,
+      2313217,
+      64
+    ],
+    [
+      0,
+      1024,
+      1000,
+      4967558,
+      1024
+    ],
+    [
+      0,
+      66026,
+      1000,
+      206155037,
+      66026
+    ],
+    [
+      1,
+      66026,
+      1000,
+      186415276,
+      66026
+    ],
+    [
+      1,
+      1024,
+      1000,
+      4498005,
+      1024
+    ],
+    [
+      1,
+      64,
+      1000,
+      1271830,
+      64
+    ],
+    [
+      2,
+      64,
+      1000,
+      1291528,
+      64
+    ],
+    [
+      2,
+      1024,
+      1000,
+      5733718,
+      1024
+    ],
+    [
+      2,
+      66026,
+      1000,
+      186213512,
+      66026
+    ],
+    [
+      3,
+      66026,
+      1000,
+      216661780,
+      66026
+    ],
+    [
+      3,
+      1024,
+      1000,
+      4094747,
+      1024
+    ],
+    [
+      3,
+      64,
+      1000,
+      1206545,
+      64
+    ],
+    [
+      4,
+      64,
+      1000,
+      1847444,
+      64
+    ],
+    [
+      4,
+      1024,
+      1000,
+      4340798,
+      1024
+    ],
+    [
+      4,
+      66026,
+      1000,
+      196282549,
+      66026
+    ],
+    [
+      5,
+      66026,
+      1000,
+      187043057,
+      66026
+    ],
+    [
+      5,
+      1024,
+      1000,
+      4271564,
+      1024
+    ],
+    [
+      5,
+      64,
+      1000,
+      1115482,
+      64
+    ],
+    [
+      6,
+      64,
+      1000,
+      1196166,
+      64
+    ],
+    [
+      6,
+      1024,
+      1000,
+      4640524,
+      1024
+    ],
+    [
+      6,
+      66026,
+      1000,
+      184793306,
+      66026
+    ]
+  ],
+  "issues": [
+    "https://github.com/EwertonDCSilv/clojure-compiler/issues/717",
+    "https://github.com/EwertonDCSilv/clojure-compiler/issues/718",
+    "https://github.com/EwertonDCSilv/poc-pdv-padaria-clojure-compiled/issues/1",
+    "https://github.com/EwertonDCSilv/poc-pdv-padaria-clojure-compiled/issues/2"
+  ],
+  "artifact_sha256": {
+    "catalog_cache.jfr": "37ae626afcc7fc8ad855704b012fda6487f54f398514d78ebb38da79565be91d",
+    "catalog_cache.perf.data": "d0b012a61753873b247c7c0277839ae3484d849cd50df25613fc6aa630b8cad5",
+    "catalog_no_cache.jfr": "2d9fff118dec2d6a78b5f31c91178db720a79906f31707c6cba51dd06247cad1",
+    "catalog_no_cache.perf.data": "6d969a20bc6566b991d8e201d991a59f8b61416382005f12fd6b2618d74a7411",
+    "health.jfr": "d653002e4fdd1a24558bfa81ca6ab746aa73ada28ebab508d56eabd5b63b6c0a",
+    "health.perf.data": "5084ec1c9af720770cde69d1d930823d98687f2c038e5e0f2e30c7a201ab62c3",
+    "sales.jfr": "0bbafdec69f805ac448aacfb2123bb270c6c4cdf9dc63b37fbe703f787d5f4f6",
+    "sales.perf.data": "f57eaadf71157aba62d8b72b7cf527915d34f647a2ddac496d3b5caf429c0a9e"
+  }
+}
