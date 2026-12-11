@@ -86,9 +86,11 @@
   [req]
   (let [r (produto/validar (:form req))]
     (if-let [p (:produto r)]
-      (let [id (repo/criar! (:db req) p (:id (:usuario req)))]
-        (aud/registrar! (:db req) (:usuario req) "produto.criar" "produto" id
-                        (str (:nome p) " por " (:preco p) ", estoque " (:estoque p)))
+      (do (pg/transacao (:db req)
+                        (fn [tx]
+                          (let [id (repo/criar! tx p (:id (:usuario req)))]
+                            (aud/registrar! tx (:usuario req) "produto.criar" "produto" id
+                                            (str (:nome p) " por " (:preco p) ", estoque " (:estoque p))))))
         (resp/redirecionar "/produtos?msg=criado"))
       (formulario req 422 r))))
 
@@ -106,10 +108,12 @@
   (com-produto req (fn [p]
                      (let [r (produto/validar (:form req))]
                        (if-let [alterado (:produto r)]
-                         (do (repo/atualizar! (:db req) (:id p) alterado (:id (:usuario req)))
-                             (aud/registrar! (:db req) (:usuario req) "produto.atualizar" "produto" (:id p)
+                         (do (pg/transacao (:db req)
+                                           (fn [tx]
+                                             (repo/atualizar! tx (:id p) alterado (:id (:usuario req)))
+                                             (aud/registrar! tx (:usuario req) "produto.atualizar" "produto" (:id p)
                                              (str (:nome alterado) " por " (:preco alterado)
-                                                  ", estoque " (:estoque p) " -> " (:estoque alterado)))
+                                                  ", estoque " (:estoque p) " -> " (:estoque alterado)))))
                              (resp/redirecionar "/produtos?msg=atualizado"))
                          (formulario req 422 (assoc r :id (:id p))))))))
 
@@ -117,6 +121,8 @@
   "POST /produtos/:id/excluir (admin)"
   [req]
   (com-produto req (fn [p]
-                     (repo/excluir! (:db req) (:id p))
-                     (aud/registrar! (:db req) (:usuario req) "produto.excluir" "produto" (:id p) (:nome p))
+                     (pg/transacao (:db req)
+                                   (fn [tx]
+                                     (repo/excluir! tx (:id p))
+                                     (aud/registrar! tx (:usuario req) "produto.excluir" "produto" (:id p) (:nome p))))
                      (resp/redirecionar "/produtos?msg=excluido"))))

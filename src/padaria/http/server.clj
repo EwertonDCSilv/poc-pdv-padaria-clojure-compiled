@@ -1,8 +1,9 @@
 ;; padaria.http.server — laço do servidor HTTP nativo do compilador.
 ;;
 ;; Usa diretamente as primitivas do runtime (http-server-open/accept/respond/
-;; close), sem o conector Pedestal. O servidor é síncrono e single-thread:
-;; aceita uma conexão, chama o handler e responde (HTTP/1.1, connection: close).
+;; close), sem o conector Pedestal. O handler é síncrono e single-thread.
+;; O runtime v0.0.4 multiplexa os sockets e mantém conexões HTTP/1.1 abertas,
+;; salvo Connection: close, HTTP/1.0, erro de protocolo ou limite do runtime.
 ;; Escuta apenas em 127.0.0.1. SIGINT/SIGTERM fazem o accept devolver nil.
 (ns padaria.http.server
   (:require [clojure.string :as str]

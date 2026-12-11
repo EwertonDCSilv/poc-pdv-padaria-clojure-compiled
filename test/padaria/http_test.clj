@@ -1,6 +1,7 @@
 ;; padaria.http-test — roteador, requisição, cookies e respostas.
 (ns padaria.http-test
   (:require [padaria.http.request :as request]
+            [padaria.http.cache :as cache]
             [padaria.http.response :as resp]
             [padaria.http.router :as router]
             [padaria.json :as json]
@@ -60,6 +61,21 @@
   (testar-roteador)
   (testar-requisicao)
   (testar-cookies)
+  (let [req {:method :get :uri "/produtos" :query {:q "pão"}
+             :headers {:accept "application/json"}
+             :usuario {:id 1 :papel "admin" :terminal_id 2}}
+        k (cache/identidade req)]
+    (verificar "cache privado só permite GET autenticado da lista explícita" [true false false false]
+               [(cache/elegivel? req) (cache/elegivel? (assoc req :method :post))
+                (cache/elegivel? (dissoc req :usuario)) (cache/elegivel? (assoc req :uri "/conta"))])
+    (verificar "cache separa usuário, papel, terminal, filtros e HTML/JSON" [false false false false false]
+               (mapv #(= k (cache/identidade %))
+                     [(assoc-in req [:usuario :id] 9) (assoc-in req [:usuario :papel] "atendente")
+                      (assoc-in req [:usuario :terminal_id] 8) (assoc req :query {:q "café"})
+                      (assoc req :headers {:accept "text/html"})]))
+    (verificar "cache recusa erro, redirecionamento e cookie" [true false false false]
+               (mapv cache/guardar? [{:status 200} {:status 403} {:status 303}
+                                    {:status 200 :headers {:set-cookie "segredo"}}])))
   (let [req {:headers {:accept "application/json"}
              :usuario {:id 1 :nome "Ana" :email "ana@padaria.local" :papel "admin" :senha_hash "secreto"}}
         r (resp/pagina req 422 "produto-form" {:erros {:preco "Preço inválido"}} #(throw (ex-info "HTML não deve ser renderizado" {})))

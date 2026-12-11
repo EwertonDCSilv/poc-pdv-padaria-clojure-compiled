@@ -1,0 +1,167 @@
+{
+  "inicio": "2026-12-11T12:25:48.340254-03:00",
+  "carga": [],
+  "falhas": [
+    {
+      "cenario": "http_metodo_invalido",
+      "resposta": "HTTP/1.1 404 Not Found",
+      "ms": 0.95,
+      "depois": {
+        "status": 200,
+        "ms": 1.41
+      }
+    },
+    {
+      "cenario": "http_linha_invalida",
+      "resposta": "HTTP/1.1 400 Bad Request",
+      "ms": 0.5,
+      "depois": {
+        "status": 200,
+        "ms": 1.02
+      }
+    },
+    {
+      "cenario": "http_content_length_negativo",
+      "resposta": "HTTP/1.1 400 Bad Request",
+      "ms": 0.45,
+      "depois": {
+        "status": 200,
+        "ms": 0.88
+      }
+    },
+    {
+      "cenario": "http_header_acima_64k",
+      "resposta": "HTTP/1.1 400 Bad Request",
+      "ms": 0.59,
+      "depois": {
+        "status": 200,
+        "ms": 1.18
+      }
+    },
+    {
+      "cenario": "http_get_fragmentado",
+      "resposta": "HTTP/1.1 200 OK",
+      "depois": {
+        "status": 200,
+        "ms": 1.25
+      }
+    },
+    {
+      "cenario": "http_post_fragmentado",
+      "resposta": "HTTP/1.1 401 Unauthorized",
+      "depois": {
+        "status": 200,
+        "ms": 1.35
+      }
+    },
+    {
+      "cenario": "cliente_http_lento",
+      "durante": {
+        "status": 200,
+        "ms": 1.86
+      },
+      "depois": {
+        "status": 200,
+        "ms": 2.04
+      }
+    },
+    {
+      "cenario": "80_clientes_desconectam",
+      "depois": {
+        "status": 200,
+        "ms": 115.35
+      },
+      "estado": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 2113767,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-11T15:25:49.819859707Z",
+        "FinishedAt": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "cenario": "persistencia_comprovada",
+      "mesmo_socket": [
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 51188
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 51188
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 51188
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 51188
+        },
+        {
+          "rota": "/produtos",
+          "status": 200,
+          "porta_local": 51188
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 51188
+        }
+      ],
+      "close": {
+        "requisicoes": 1,
+        "fechou_nas_respostas": [
+          1
+        ],
+        "eof": true
+      },
+      "http_1_0": {
+        "requisicoes": 1,
+        "fechou_nas_respostas": [
+          1
+        ],
+        "eof": true
+      },
+      "limite": {
+        "requisicoes": 1000,
+        "fechou_nas_respostas": [
+          1000
+        ],
+        "eof": true
+      }
+    }
+  ],
+  "amostras_memoria": [],
+  "erros_harness": [],
+  "ambiente": {
+    "kernel": "6.14.0-37-generic",
+    "cpu_logicas": 12,
+    "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           48 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  12\nOn-line CPU(s) list:                     0-11\nVendor ID:                               AuthenticAMD\nModel name:                              AMD Ryzen 5 8600G w/ Radeon 760M Graphics\nCPU family:                              25\nModel:                                   117\nThread(s) per core:                      2\nCore(s) per socket:                      6\nSocket(s):                               1\nStepping:                                2\nFrequency boost:                         enabled\nCPU(s) scaling MHz:                      83%\nCPU max MHz:                             5016.0000\nCPU min MHz:                             400.0000\nBogoMIPS:                                8699.49\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good amd_lbr_v2 nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpb cat_l3 cdp_l3 hw_pstate ssbd mba perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk avx512_bf16 clzero irperf xsaveerptr rdpru wbnoinvd cppc arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold avic vgif x2avic v_spec_ctrl vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid overflow_recov succor smca fsrm flush_l1d amd_lbr_pmc_freeze\nVirtualization:                          AMD-V\nL1d cache:                               192 KiB (6 instances)\nL1i cache:                               192 KiB (6 instances)\nL2 cache:                                6 MiB (6 instances)\nL3 cache:                                16 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-11\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Mitigation; Safe RET\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; STIBP always-on; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Mitigation; Clear CPU buffers\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace\n",
+    "memoria": "               total        used        free      shared  buff/cache   available\nMem:           31249       20341        3168        1688        9880       10907\nSwap:          20991        5570       15421\n",
+    "imagem": "sha256:75b458c4e88bce2177b5e9874e995b9cc0b7763ed9373fbc5d151746f575c8d4",
+    "commit": "2e20a7daf90d55052950f247d5519ac11bf9ac23",
+    "duracao_por_caso_s": 6,
+    "limite_memoria_web_mib": 512,
+    "limite_cpu_web": "sem cota",
+    "socat_nodelay_override": false,
+    "relay": "entrypoint padrão da imagem",
+    "base": {
+      "produtos": 500,
+      "vendas": 20000,
+      "itens_venda": 20000
+    },
+    "sha256_fontes": "ad766e2bbdb8597b2d53bd97ec58df8b09fdca541f4c67562a4610c3558a2918"
+  },
+  "fim": "2026-12-11T12:25:54.724030-03:00"
+}

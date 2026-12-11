@@ -22,7 +22,17 @@
 (defn aberto
   "O caixa aberto no terminal `terminal-id`, ou nil."
   [db terminal-id]
-  (pg/consultar-um db (str colunas " WHERE c.fechado_em IS NULL AND c.terminal_id = ?") [terminal-id]))
+  (pg/consultar-um db (str colunas " WHERE c.fechado_em IS NULL AND c.terminal_id = ?"
+                         (when (:tx-conexao db) " FOR UPDATE OF c")) [terminal-id]))
+
+(defn travar-aberto!
+  "Trava o caixa na transação antes de vender, lançar, confirmar ou fechar.
+  A mesma ordem (caixa -> venda -> produto) evita ciclos entre esses fluxos."
+  [db id]
+  (when-not (:tx-conexao db)
+    (throw (ex-info "Lock de caixa exige transação" {:kind :sem-transacao})))
+  (let [c (pg/consultar-um db "SELECT id, fechado_em FROM caixas WHERE id = ? FOR UPDATE" [id])]
+    (when (and c (nil? (:fechado_em c))) c)))
 
 (defn abertos
   "Quantidade de caixas abertos em toda a rede."

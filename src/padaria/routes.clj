@@ -8,7 +8,8 @@
 ;; Cada requisição roteada é medida em padaria.metricas (rota, método, status
 ;; e duração), exposta em /metrics no formato do Prometheus.
 (ns padaria.routes
-  (:require [padaria.controller.caixa :as caixa]
+  (:require [padaria.cache :as cache]
+            [padaria.controller.caixa :as caixa]
             [padaria.controller.encomendas :as encomendas]
             [padaria.controller.gestao :as gestao]
             [padaria.controller.lojas :as lojas]
@@ -21,6 +22,7 @@
             [padaria.json :as json]
             [padaria.metricas :as metricas]
             [padaria.http.assets :as assets]
+            [padaria.http.cache :as cache-http]
             [padaria.http.request :as request]
             [padaria.http.response :as resp]
             [padaria.http.router :as router]
@@ -74,6 +76,7 @@
     (resp/texto 200 (metricas/texto
                      (metricas/atual)
                      (concat [["padaria_banco_disponivel" "1 quando o PostgreSQL responde." (if banco 1 0)]]
+                             (cache/medidores (:cache db))
                              (when m
                                [["padaria_caixas_abertos" "Caixas abertos em toda a rede." (:caixas m)]
                                 ["padaria_vendas_pagas_hoje" "Vendas de balcão pagas hoje." (:vendas m)]
@@ -148,7 +151,7 @@
   "Aplica a rota casada respeitando o controle de acesso."
   [req {:keys [params acesso] f :handler}]
   (case (usuario/autorizar acesso (:usuario req))
-    :permitido (f (assoc req :params params))
+    :permitido (cache-http/responder (assoc req :params params) f)
     :login (resp/redirecionar (str "/login?proximo=" (URLEncoder/encode (str (:uri req)) "UTF-8")))
     :proibido (resp/pagina req 403 "proibido" {} #(view/proibido (:usuario req)))))
 

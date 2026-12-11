@@ -17,12 +17,14 @@
   `termo` vazio ou nil lista todos."
   [db termo]
   (let [filtro (str "%" (str/trim (str termo)) "%")]
-    (pg/consultar db (str colunas " WHERE nome ILIKE ? ORDER BY nome, id") [filtro])))
+    (pg/com-cache db [:produtos :listar filtro] 30000
+                  #(pg/consultar db (str colunas " WHERE nome ILIKE ? ORDER BY nome, id") [filtro]))))
 
 (defn buscar
   "Produto de `id` (long), ou nil."
   [db id]
-  (pg/consultar-um db (str colunas " WHERE id = ?") [id]))
+  (pg/com-cache db [:produtos :buscar id] 30000
+                #(pg/consultar-um db (str colunas " WHERE id = ?") [id])))
 
 (defn criar!
   "Insere `produto` validado com o estoque inicial lançado como entrada no

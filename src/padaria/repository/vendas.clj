@@ -6,6 +6,7 @@
 ;; auditoria, para que tudo aconteça ou nada aconteça.
 (ns padaria.repository.vendas
   (:require [padaria.db.postgres :as pg]
+            [padaria.repository.caixa :as caixas]
             [padaria.repository.estoque :as estoque]))
 
 (def ^:private colunas
@@ -24,6 +25,8 @@
   baixa o estoque de cada item. Lança ex-info :estoque-insuficiente (a
   transação do chamador desfaz tudo). Devolve o id."
   [db caixa usuario-id venda txid-fn]
+  (when-not (caixas/travar-aberto! db (:id caixa))
+    (throw (ex-info "Caixa já fechado" {:kind :caixa-fechado})))
   (let [id (:id (pg/consultar-um
                  db
                  (str "INSERT INTO vendas (caixa_id, loja_id, usuario_id, subtotal, desconto_promocoes, desconto,"
@@ -35,7 +38,7 @@
                   (:cpf venda)]))]
     (when (= "PENDENTE" (:status venda))
       (pg/executar! db "UPDATE vendas SET pix_txid = ? WHERE id = ?" [(txid-fn id) id]))
-    (doseq [{:keys [produto_id nome quantidade preco_unitario desconto promocao]} (:itens venda)]
+    (doseq [{:keys [produto_id nome quantidade preco_unitario desconto promocao]} (sort-by :produto_id (:itens venda))]
       (pg/executar! db (str "INSERT INTO venda_itens (venda_id, produto_id, nome, quantidade, preco_unitario,"
                             " desconto, promocao) VALUES (?, ?, ?, CAST(? AS integer), CAST(? AS numeric),"
                             " CAST(? AS numeric), ?)")
@@ -68,11 +71,11 @@
 (defn cancelar!
   "Cancela a venda (se ainda não cancelada) e devolve o estoque. Devolve true
   se cancelou."
-  [db id usuario-id motivo]
+  [db id usuario-id motivo status-esperado]
   (let [mudou (= 1 (pg/executar! db (str "UPDATE vendas SET status = 'CANCELADA', cancelada_em = now(),"
                                          " cancelada_por = ?, motivo_cancelamento = ?"
-                                         " WHERE id = ? AND status <> 'CANCELADA'")
-                                 [usuario-id motivo id]))]
+                                         " WHERE id = ? AND status = ? AND status <> 'CANCELADA'")
+                                 [usuario-id motivo id status-esperado]))]
     (when mudou
       (estoque/estornar! db (referencia id) "estorno" usuario-id (str "cancelamento da venda #" id)))
     mudou))

@@ -49,7 +49,7 @@
    db
    (fn [tx]
      (when-let [id (inserir-cabecalho! tx pedido origem)]
-       (doseq [it (:itens pedido)]
+       (doseq [it (sort-by :produto-id (:itens pedido))]
          (inserir-item! tx id it))
        id))))
 

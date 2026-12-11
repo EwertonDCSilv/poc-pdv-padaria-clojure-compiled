@@ -14,6 +14,15 @@ foram sondadas de novo na mesma data e continuam iguais: `(set (keys m))`,
 comparação com três argumentos, operações de bits, `System/nanoTime` e `-o`
 relativo.
 
+Em 11/12/2026, o build passou à imagem `v0.0.4` (digest no Dockerfile).
+A nova sonda `interop/probes/09_redis.clj` confirmou `RedisClient` do Jedis
+8.1.0, configuração de timeout, `psetex`, `get`, `pttl` e `close`. Para gerar
+as chaves SHA-256 do cache, `String.getBytes` não atravessou de volta como
+`byte[]` para `MessageDigest` (recebido como null). O contorno usa
+`StandardCharsets.UTF_8.encode` e `MessageDigest.update(ByteBuffer)`, mantendo
+o buffer na JVM. `make cache-test` valida esse caminho no binário nativo.
+As contagens de sondas abaixo são históricas, de 09 e 10/12.
+
 As limitações da ponte estão detalhadas no épico
 [#593](https://github.com/EwertonDCSilv/clojure-compiler/issues/593) do compilador e nas suas sub-issues (#594 a #609). As
 lacunas do núcleo apontam para as issues de compatibilidade correspondentes.
@@ -246,13 +255,20 @@ qualquer forma: dinheiro circula como string decimal.
   - o login calcula PBKDF2 (cerca de 80 ms);
   - com o Kafka fora do ar, cada publicação espera `max.block.ms` (5 s), e
     simular ou mudar status trava o servidor por esse tempo.
-- Escuta só em `127.0.0.1`, sem TLS. Num container, essa porta não é
+- A aplicação abre o listener em `127.0.0.1`, sem TLS. Num container, essa porta não é
   alcançável de fora, nem pelo `ports` do Compose. Contorno do modo container
   (`docker/app-entrypoint.sh`): o web escuta em `127.0.0.1:8081`, e um
   `socat` em `0.0.0.0:8080` repassa as conexões. O custo é um processo e um
-  salto a mais por requisição.
-- Responde com `connection: close` (sem keep-alive) e limita cada requisição
-  a 64 KiB.
+  salto a mais por conexão. A v0.0.4 também oferece bind IPv4 explícito na
+  primitiva `http-server-open`; a aplicação ainda usa o loopback.
+- **Atualização verificada em 11/12/2026:** a v0.0.4 mantém HTTP/1.1
+  persistente por padrão e multiplexa as conexões com epoll. Foi comprovado
+  o reuso do mesmo socket no servidor em execução. O relato anterior de
+  `connection: close` obrigatório era histórico e não descrevia essa imagem.
+  `Connection: close` do cliente, HTTP/1.0 e rejeições de protocolo fecham a
+  conexão. O runtime limita cada conexão a 1.000 respostas e 30 s ociosa,
+  mantendo o limite de 64 KiB por requisição. O comparativo explícito fica
+  em `docs/keepalive.md`.
 - Os headers da resposta são um mapa com chaves keyword, então só cabe um
   `Set-Cookie` por resposta.
 - Não há streaming nem SSE: cada resposta sai inteira. A lista de pedidos e o

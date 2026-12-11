@@ -209,21 +209,27 @@
 (defn vender
   "POST /caixa/vendas — campos q_<id>, desconto, forma e recebido."
   [req]
-  (let [db (:db req)
-        form (:form req)]
-    (if-let [c (aberto req)]
-      (let [catalogo (into {} (map (juxt :id identity) (produtos/listar db "")))
-            r (venda/montar form catalogo (assoc (agora) :promocoes (promocoes/ativas db)))
-            de-novo #(pagina-pdv req 422 c {:erros % :campos form})]
-        (if-let [v (:venda r)]
-          (try
-            (resp/redirecionar (str "/caixa/vendas/" (registrar-venda! req c v) "?msg=registrada"))
-            (catch Exception e
-              (if (= :estoque-insuficiente (:kind (ex-data e)))
-                (de-novo {:itens (str (ex-message e) " (restam " (:saldo (ex-data e)) ").")})
-                (throw e))))
-          (de-novo (:erros r))))
-      (resp/redirecionar "/caixa?msg=sem-caixa"))))
+  (try
+    (pg/transacao
+     (:db req)
+     (fn [tx]
+       (let [req (assoc req :db tx)
+             form (:form req)]
+         (if-let [c (aberto req)]
+           (let [catalogo (into {} (map (juxt :id identity) (produtos/listar tx "")))
+                 r (venda/montar form catalogo (assoc (agora) :promocoes (promocoes/ativas tx)))]
+             (if-let [v (:venda r)]
+               (resp/redirecionar (str "/caixa/vendas/" (registrar-venda! req c v) "?msg=registrada"))
+               (pagina-pdv req 422 c {:erros (:erros r) :campos form})))
+           (resp/redirecionar "/caixa?msg=sem-caixa")))))
+    (catch Exception e
+      ;; Só trata depois do rollback: uma baixa recusada não pode deixar
+      ;; venda, itens ou movimentos parciais na transação externa.
+      (if (= :estoque-insuficiente (:kind (ex-data e)))
+        (pagina-pdv req 422 (aberto req)
+                    {:erros {:itens (str (ex-message e) " (restam " (:saldo (ex-data e)) ").")}
+                     :campos (:form req)})
+        (throw e)))))
 
 (defn- com-venda
   [req f]
@@ -266,7 +272,8 @@
   (com-venda req (fn [v]
                    (let [ok (pg/transacao (:db req)
                                           (fn [tx]
-                                            (when (vendas/confirmar-pix! tx (:id v))
+                                            (when (and (repo/travar-aberto! tx (:caixa_id v))
+                                                       (vendas/confirmar-pix! tx (:id v)))
                                               (outbox/kafka! tx topico-vendas (str (:id v))
                                                              (evento-venda "VENDA_PAGA" (:id v) (assoc v :status "PAGA")))
                                               (aud/registrar! tx (:usuario req) "venda.pix" "venda" (:id v) (str "PIX " (:total v)))
@@ -286,7 +293,8 @@
        (let [motivo (let [m (str/trim (str (get-in req [:form :motivo])))] (if (str/blank? m) "cancelada no balcão" m))
              ok (pg/transacao (:db req)
                               (fn [tx]
-                                (when (vendas/cancelar! tx (:id v) (uid req) motivo)
+                                (repo/travar-aberto! tx (:caixa_id v))
+                                (when (vendas/cancelar! tx (:id v) (uid req) motivo (:status v))
                                   (outbox/kafka! tx topico-vendas (str (:id v))
                                                  (evento-venda "VENDA_CANCELADA" (:id v) (assoc v :status "CANCELADA")))
                                   (aud/registrar! tx (:usuario req) "venda.cancelar" "venda" (:id v)
@@ -305,12 +313,15 @@
       (nil? c) (resp/redirecionar "/caixa?msg=sem-caixa")
       (or (not (contains? #{"sangria" "suprimento"} tipo)) (nil? valor) (not (d/positivo? valor)) (str/blank? motivo))
       (resp/redirecionar "/caixa?msg=movimento-invalido")
-      :else (do (pg/transacao (:db req)
-                              (fn [tx]
-                                (let [id (repo/lancar! tx (:id c) {:tipo tipo :valor valor :motivo motivo} (uid req))]
-                                  (aud/registrar! tx (:usuario req) (str "caixa." tipo) "caixa" (:id c)
-                                                  (str valor " — " motivo " (lançamento " id ")")))))
-                (resp/redirecionar (str "/caixa?msg=" tipo))))))
+      :else (let [ok (pg/transacao
+                      (:db req)
+                      (fn [tx]
+                        (when (repo/travar-aberto! tx (:id c))
+                          (let [id (repo/lancar! tx (:id c) {:tipo tipo :valor valor :motivo motivo} (uid req))]
+                            (aud/registrar! tx (:usuario req) (str "caixa." tipo) "caixa" (:id c)
+                                            (str valor " — " motivo " (lançamento " id ")"))
+                            true))))]
+              (resp/redirecionar (str "/caixa?msg=" (if ok tipo "sem-caixa")))))))
 
 (defn fechamento
   "GET /caixa/fechamento — conferência antes de fechar."
@@ -346,26 +357,27 @@
   "POST /caixa/fechar (contado, observacao)."
   [req]
   (let [db (:db req)
-        c (aberto req)
         contado (d/normalizar (get-in req [:form :contado]))
         observacao (str/trim (str (get-in req [:form :observacao])))]
-    (cond
-      (nil? c) (resp/redirecionar "/caixa")
-      (nil? contado) (resp/redirecionar "/caixa/fechamento?msg=contado-invalido")
-      (pos? (repo/pendentes-pix db (:id c))) (resp/redirecionar "/caixa/fechamento?msg=pix-pendente")
-      :else
-      (let [conf (conferencia db c contado)]
-        (pg/transacao db
-                      (fn [tx]
-                        (when (repo/fechar! tx (:id c) (uid req) {:esperado (:esperado_dinheiro conf) :contado contado
-                                                                  :observacao observacao})
-                          (outbox/email! tx (:gerente-email (:config req))
-                                         (str "Fechamento do caixa #" (:id c) " · " (:loja c) " · " (:terminal c))
-                                         (email-fechamento c conf (:usuario req)))
-                          (aud/registrar! tx (:usuario req) "caixa.fechar" "caixa" (:id c)
-                                          (str "esperado " (:esperado_dinheiro conf) ", contado " contado
-                                               ", diferença " (:diferenca conf))))))
-        (resp/redirecionar (str "/caixa/" (:id c) "?msg=fechado"))))))
+    (if (nil? contado)
+      (resp/redirecionar "/caixa/fechamento?msg=contado-invalido")
+      (pg/transacao
+       db
+       (fn [tx]
+         (if-let [c (aberto (assoc req :db tx))]
+           (if (pos? (repo/pendentes-pix tx (:id c)))
+             (resp/redirecionar "/caixa/fechamento?msg=pix-pendente")
+             (let [conf (conferencia tx c contado)]
+               (when (repo/fechar! tx (:id c) (uid req)
+                                 {:esperado (:esperado_dinheiro conf) :contado contado :observacao observacao})
+                 (outbox/email! tx (:gerente-email (:config req))
+                                (str "Fechamento do caixa #" (:id c) " · " (:loja c) " · " (:terminal c))
+                                (email-fechamento c conf (:usuario req)))
+                 (aud/registrar! tx (:usuario req) "caixa.fechar" "caixa" (:id c)
+                                 (str "esperado " (:esperado_dinheiro conf) ", contado " contado
+                                      ", diferença " (:diferenca conf))))
+               (resp/redirecionar (str "/caixa/" (:id c) "?msg=fechado"))))
+           (resp/redirecionar "/caixa")))))))
 
 (defn resumo
   "GET /caixa/:id — resumo de um caixa (aberto ou fechado)."

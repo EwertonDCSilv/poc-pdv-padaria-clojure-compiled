@@ -45,7 +45,7 @@
   (let [cfg (config/carregar)
         db (pg/criar cfg)
         ev (eventos/criar (:kafka cfg))
-        consumidor (kafka/consumidor (:kafka cfg) "padaria-worker" ifood/topico-pedidos)
+        consumidor (kafka/consumidor (:kafka cfg) (:kafka-grupo cfg) ifood/topico-pedidos)
         limite (ciclos-maximos)]
     (log "worker consumindo" ifood/topico-pedidos "em" (:kafka cfg))
     (try

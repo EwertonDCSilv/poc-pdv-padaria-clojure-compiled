@@ -35,7 +35,9 @@ if [[ "${binario}" == padaria && -n "${PORTA_PUBLICA:-}" ]]; then
     echo "app: PORTA_PUBLICA e PORT precisam ser diferentes (ambas ${porta})" >&2
     exit 64
   fi
-  socat "TCP-LISTEN:${PORTA_PUBLICA},fork,reuseaddr" "TCP:127.0.0.1:${porta}" &
+  # Evita acumular cabeçalhos/corpos pequenos à espera de ACK no repasse,
+  # especialmente em POSTs sucessivos sobre a mesma conexão HTTP/1.1.
+  socat "TCP-LISTEN:${PORTA_PUBLICA},fork,reuseaddr,nodelay" "TCP:127.0.0.1:${porta},nodelay" &
   echo "app: porta ${PORTA_PUBLICA} do container -> 127.0.0.1:${porta} (socat)"
 fi
 

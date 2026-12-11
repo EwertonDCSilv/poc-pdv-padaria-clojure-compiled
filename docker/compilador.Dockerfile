@@ -10,12 +10,9 @@
 # digest aqui: scripts/clojure-native-docker.sh etiqueta a imagem local com o
 # hash deste arquivo e a reconstrói sozinho.
 #
-# - clojure-native: imagem sha-eb27a75 de 10/12/2026, publicada pelo workflow
-#   "Compiler image" do merge eb27a75 (pre-release -> master). Traz o reader
-#   novo: escapes de string completos, literais numéricos e caracteres como
-#   no Clojure da JVM, metadados e validação de #() e de símbolos.
+# - clojure-native: versão v0.0.4, digest verificado em 11/12/2026.
 # - JDK: Eclipse Temurin 21.0.13.1+2 (sem jmods nem man, que o build não usa).
-ARG CLJN_IMAGEM=ghcr.io/ewertondcsilv/clojure-compiler:sha-eb27a755f7d3220f06a61a50cebbc272eb30c6b9@sha256:89a6a0fe89e0d821799624695f3cae397f193d988cadbf645b8c3ae2a3546fab
+ARG CLJN_IMAGEM=ghcr.io/ewertondcsilv/clojure-compiler:v0.0.4@sha256:d14805418dcc898f257cd3774878778cf40a60062343083df202eb399d352ec9
 ARG JDK_IMAGEM=eclipse-temurin:21-jdk@sha256:e96f80a2a47215f3bab2927bbdae032cbd0bee7a402a5efd0a6b55e8dc55771a
 
 FROM ${JDK_IMAGEM} AS jdk

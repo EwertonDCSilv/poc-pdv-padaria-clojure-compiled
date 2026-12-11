@@ -1,0 +1,1410 @@
+{
+  "inicio": "2026-12-11T12:23:00.423264-03:00",
+  "carga": [
+    {
+      "caso": "comparacao_health16_close",
+      "rota": "/health",
+      "conexoes": 16,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "close",
+      "requests": 18096,
+      "rps": 2261.63,
+      "p50_ms": 6.5,
+      "p95_ms": 10.16,
+      "p99_ms": 757.28,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 18096,
+      "erros_socket": {},
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 18113,
+        "PassiveOpens": 36226,
+        "RetransSegs": 0
+      }
+    },
+    {
+      "caso": "comparacao_health16_keep-alive",
+      "rota": "/health",
+      "conexoes": 16,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "keep-alive",
+      "requests": 22210,
+      "rps": 2742.18,
+      "p50_ms": 5.28,
+      "p95_ms": 326.48,
+      "p99_ms": 1023.53,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 16,
+      "erros_socket": {},
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 33,
+        "PassiveOpens": 66,
+        "RetransSegs": 0
+      }
+    },
+    {
+      "caso": "comparacao_catalogo8_close",
+      "rota": "/produtos",
+      "conexoes": 8,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "close",
+      "requests": 4367,
+      "rps": 545.52,
+      "p50_ms": 13.09,
+      "p95_ms": 24.99,
+      "p99_ms": 73.94,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 4367,
+      "erros_socket": {},
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 4376,
+        "PassiveOpens": 8752,
+        "RetransSegs": 0
+      }
+    },
+    {
+      "caso": "comparacao_catalogo8_keep-alive",
+      "rota": "/produtos",
+      "conexoes": 8,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "keep-alive",
+      "requests": 4926,
+      "rps": 615.5,
+      "p50_ms": 11.76,
+      "p95_ms": 21.88,
+      "p99_ms": 57.0,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 0,
+      "erros_socket": {},
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 9,
+        "PassiveOpens": 18,
+        "RetransSegs": 0
+      }
+    },
+    {
+      "caso": "comparacao_catalogo32_close",
+      "rota": "/produtos",
+      "conexoes": 32,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "close",
+      "requests": 4516,
+      "rps": 564.04,
+      "p50_ms": 51.62,
+      "p95_ms": 524.25,
+      "p99_ms": 1392.51,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 4516,
+      "erros_socket": {},
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 4549,
+        "PassiveOpens": 9098,
+        "RetransSegs": 0
+      }
+    },
+    {
+      "caso": "comparacao_catalogo32_keep-alive",
+      "rota": "/produtos",
+      "conexoes": 32,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "keep-alive",
+      "requests": 5238,
+      "rps": 654.36,
+      "p50_ms": 45.88,
+      "p95_ms": 536.12,
+      "p99_ms": 1100.5,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 0,
+      "erros_socket": {},
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 33,
+        "PassiveOpens": 66,
+        "RetransSegs": 0
+      }
+    },
+    {
+      "caso": "comparacao_catalogo128_close",
+      "rota": "/produtos",
+      "conexoes": 128,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "close",
+      "requests": 5048,
+      "rps": 629.3,
+      "p50_ms": 192.25,
+      "p95_ms": 902.1,
+      "p99_ms": 1453.92,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 5048,
+      "erros_socket": {},
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 5177,
+        "PassiveOpens": 10354,
+        "RetransSegs": 6
+      }
+    },
+    {
+      "caso": "comparacao_catalogo128_keep-alive",
+      "rota": "/produtos",
+      "conexoes": 128,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "keep-alive",
+      "requests": 5366,
+      "rps": 668.0,
+      "p50_ms": 145.64,
+      "p95_ms": 1047.1,
+      "p99_ms": 2284.35,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 0,
+      "erros_socket": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 15
+      },
+      "erros_http": 0,
+      "tcp_delta": {
+        "ActiveOpens": 115,
+        "PassiveOpens": 230,
+        "RetransSegs": 3
+      }
+    },
+    {
+      "caso": "venda_c1",
+      "rota": "/caixa/vendas",
+      "conexoes": 1,
+      "conexao": "close",
+      "requests": 375,
+      "vendas_confirmadas": 375,
+      "rps": 46.82,
+      "p50_ms": 20.29,
+      "p95_ms": 26.19,
+      "p99_ms": 32.21,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 375,
+        "estoque": -375,
+        "outbox": 375,
+        "auditoria": 375
+      },
+      "coerente": true
+    },
+    {
+      "caso": "venda_c8",
+      "rota": "/caixa/vendas",
+      "conexoes": 8,
+      "conexao": "close",
+      "requests": 405,
+      "vendas_confirmadas": 405,
+      "rps": 49.77,
+      "p50_ms": 155.73,
+      "p95_ms": 197.64,
+      "p99_ms": 208.45,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 405,
+        "estoque": -405,
+        "outbox": 405,
+        "auditoria": 405
+      },
+      "coerente": true
+    },
+    {
+      "caso": "venda_c1",
+      "rota": "/caixa/vendas",
+      "conexoes": 1,
+      "conexao": "keep-alive",
+      "requests": 391,
+      "vendas_confirmadas": 391,
+      "rps": 48.84,
+      "p50_ms": 19.52,
+      "p95_ms": 25.2,
+      "p99_ms": 33.44,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 391,
+        "estoque": -391,
+        "outbox": 391,
+        "auditoria": 391
+      },
+      "coerente": true
+    },
+    {
+      "caso": "venda_c8",
+      "rota": "/caixa/vendas",
+      "conexoes": 8,
+      "conexao": "keep-alive",
+      "requests": 411,
+      "vendas_confirmadas": 411,
+      "rps": 50.34,
+      "p50_ms": 154.98,
+      "p95_ms": 190.1,
+      "p99_ms": 204.01,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 411,
+        "estoque": -411,
+        "outbox": 411,
+        "auditoria": 411
+      },
+      "coerente": true
+    },
+    {
+      "caso": "4_webs_close",
+      "conexao": "close",
+      "rps": 1494.69,
+      "p99_pior_instancia_ms": 392.32,
+      "instancias": [
+        {
+          "caso": "comparacao_4webs_0_close",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "close",
+          "requests": 3033,
+          "rps": 378.66,
+          "p50_ms": 19.61,
+          "p95_ms": 35.76,
+          "p99_ms": 95.69,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 3033,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "comparacao_4webs_1_close",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "close",
+          "requests": 2986,
+          "rps": 372.76,
+          "p50_ms": 19.38,
+          "p95_ms": 37.11,
+          "p99_ms": 105.64,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 2986,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "comparacao_4webs_2_close",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "close",
+          "requests": 2989,
+          "rps": 373.41,
+          "p50_ms": 19.47,
+          "p95_ms": 36.1,
+          "p99_ms": 103.56,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 2989,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "comparacao_4webs_3_close",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "close",
+          "requests": 2961,
+          "rps": 369.86,
+          "p50_ms": 19.48,
+          "p95_ms": 37.06,
+          "p99_ms": 392.32,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 2961,
+          "erros_socket": {},
+          "erros_http": 0
+        }
+      ]
+    },
+    {
+      "caso": "4_webs_keep-alive",
+      "conexao": "keep-alive",
+      "rps": 1931.37,
+      "p99_pior_instancia_ms": 113.39,
+      "instancias": [
+        {
+          "caso": "comparacao_4webs_0_keep-alive",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "keep-alive",
+          "requests": 3573,
+          "rps": 446.22,
+          "p50_ms": 16.34,
+          "p95_ms": 32.52,
+          "p99_ms": 113.39,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 0,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "comparacao_4webs_1_keep-alive",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "keep-alive",
+          "requests": 3960,
+          "rps": 494.66,
+          "p50_ms": 14.62,
+          "p95_ms": 30.53,
+          "p99_ms": 102.73,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 0,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "comparacao_4webs_2_keep-alive",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "keep-alive",
+          "requests": 3925,
+          "rps": 490.24,
+          "p50_ms": 14.87,
+          "p95_ms": 29.5,
+          "p99_ms": 105.64,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 0,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "comparacao_4webs_3_keep-alive",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "conexao": "keep-alive",
+          "requests": 4004,
+          "rps": 500.25,
+          "p50_ms": 14.52,
+          "p95_ms": 29.19,
+          "p99_ms": 98.69,
+          "respostas_nao_200": 0,
+          "respostas_connection_close": 0,
+          "erros_socket": {},
+          "erros_http": 0
+        }
+      ]
+    }
+  ],
+  "falhas": [
+    {
+      "cenario": "persistencia_comprovada",
+      "mesmo_socket": [
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 46358
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 46358
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 46358
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 46358
+        },
+        {
+          "rota": "/produtos",
+          "status": 200,
+          "porta_local": 46358
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 46358
+        }
+      ],
+      "close": {
+        "requisicoes": 1,
+        "fechou_nas_respostas": [
+          1
+        ],
+        "eof": true
+      },
+      "http_1_0": {
+        "requisicoes": 1,
+        "fechou_nas_respostas": [
+          1
+        ],
+        "eof": true
+      },
+      "limite": {
+        "requisicoes": 1000,
+        "fechou_nas_respostas": [
+          1000
+        ],
+        "eof": true
+      }
+    }
+  ],
+  "amostras_memoria": [],
+  "erros_harness": [],
+  "ambiente": {
+    "kernel": "6.14.0-37-generic",
+    "cpu_logicas": 12,
+    "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           48 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  12\nOn-line CPU(s) list:                     0-11\nVendor ID:                               AuthenticAMD\nModel name:                              AMD Ryzen 5 8600G w/ Radeon 760M Graphics\nCPU family:                              25\nModel:                                   117\nThread(s) per core:                      2\nCore(s) per socket:                      6\nSocket(s):                               1\nStepping:                                2\nFrequency boost:                         enabled\nCPU(s) scaling MHz:                      96%\nCPU max MHz:                             5016.0000\nCPU min MHz:                             400.0000\nBogoMIPS:                                8699.49\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good amd_lbr_v2 nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpb cat_l3 cdp_l3 hw_pstate ssbd mba perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk avx512_bf16 clzero irperf xsaveerptr rdpru wbnoinvd cppc arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold avic vgif x2avic v_spec_ctrl vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid overflow_recov succor smca fsrm flush_l1d amd_lbr_pmc_freeze\nVirtualization:                          AMD-V\nL1d cache:                               192 KiB (6 instances)\nL1i cache:                               192 KiB (6 instances)\nL2 cache:                                6 MiB (6 instances)\nL3 cache:                                16 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-11\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Mitigation; Safe RET\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; STIBP always-on; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Mitigation; Clear CPU buffers\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace\n",
+    "memoria": "               total        used        free      shared  buff/cache   available\nMem:           31249       19958        2219        1679       11204       11291\nSwap:          20991        5564       15427\n",
+    "imagem": "sha256:75b458c4e88bce2177b5e9874e995b9cc0b7763ed9373fbc5d151746f575c8d4",
+    "commit": "2e20a7daf90d55052950f247d5519ac11bf9ac23",
+    "duracao_por_caso_s": 8,
+    "limite_memoria_web_mib": 512,
+    "limite_cpu_web": "sem cota",
+    "socat_nodelay_override": false,
+    "relay": "entrypoint padrão da imagem",
+    "base": {
+      "produtos": 500,
+      "vendas": 20000,
+      "itens_venda": 20000
+    },
+    "sha256_fontes": "ad766e2bbdb8597b2d53bd97ec58df8b09fdca541f4c67562a4610c3558a2918"
+  },
+  "recursos": [
+    {
+      "cenario": "health16_close",
+      "duracao_s": 8.11,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 216.86,
+          "cpu_pico_pct": 230.08,
+          "ram_media_mib": 103.19,
+          "ram_pico_mib": 104.99,
+          "ram_cgroup_pico_mib": 105.02
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 21.75,
+          "cpu_pico_pct": 22.58,
+          "ram_media_mib": 36.34,
+          "ram_pico_mib": 36.56,
+          "ram_cgroup_pico_mib": 105.78
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 0.25,
+          "cpu_pico_pct": 0.32,
+          "ram_media_mib": 3.66,
+          "ram_pico_mib": 3.66,
+          "ram_cgroup_pico_mib": 3.66
+        }
+      ],
+      "cpu_total_media_pct": 238.85,
+      "ram_total_media_mib": 143.19,
+      "ram_total_pico_mib": 144.96,
+      "trabalho": {
+        "caso": "comparacao_health16_close",
+        "rota": "/health",
+        "conexoes": 16,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "close",
+        "requests": 18096,
+        "rps": 2261.63,
+        "p50_ms": 6.5,
+        "p95_ms": 10.16,
+        "p99_ms": 757.28,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 18096,
+        "erros_socket": {},
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 18113,
+          "PassiveOpens": 36226,
+          "RetransSegs": 0
+        }
+      },
+      "webs_cpu_media_pct": 216.86,
+      "webs_ram_pico_mib": 104.99
+    },
+    {
+      "cenario": "health16_keep-alive",
+      "duracao_s": 8.2,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 92.87,
+          "cpu_pico_pct": 95.18,
+          "ram_media_mib": 101.51,
+          "ram_pico_mib": 102.73,
+          "ram_cgroup_pico_mib": 102.76
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 21.38,
+          "cpu_pico_pct": 22.19,
+          "ram_media_mib": 36.34,
+          "ram_pico_mib": 36.57,
+          "ram_cgroup_pico_mib": 105.79
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 0.28,
+          "cpu_pico_pct": 0.4,
+          "ram_media_mib": 3.67,
+          "ram_pico_mib": 3.91,
+          "ram_cgroup_pico_mib": 3.91
+        }
+      ],
+      "cpu_total_media_pct": 114.53,
+      "ram_total_media_mib": 141.52,
+      "ram_total_pico_mib": 142.71,
+      "trabalho": {
+        "caso": "comparacao_health16_keep-alive",
+        "rota": "/health",
+        "conexoes": 16,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "keep-alive",
+        "requests": 22210,
+        "rps": 2742.18,
+        "p50_ms": 5.28,
+        "p95_ms": 326.48,
+        "p99_ms": 1023.53,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 16,
+        "erros_socket": {},
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 33,
+          "PassiveOpens": 66,
+          "RetransSegs": 0
+        }
+      },
+      "webs_cpu_media_pct": 92.87,
+      "webs_ram_pico_mib": 102.73
+    },
+    {
+      "cenario": "catalogo8_close",
+      "duracao_s": 8.1,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 140.88,
+          "cpu_pico_pct": 168.61,
+          "ram_media_mib": 112.87,
+          "ram_pico_mib": 117.25,
+          "ram_cgroup_pico_mib": 117.29
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 8.37,
+          "cpu_pico_pct": 10.92,
+          "ram_media_mib": 38.06,
+          "ram_pico_mib": 40.73,
+          "ram_cgroup_pico_mib": 110.14
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 3.45,
+          "cpu_pico_pct": 4.24,
+          "ram_media_mib": 4.23,
+          "ram_pico_mib": 4.62,
+          "ram_cgroup_pico_mib": 4.62
+        }
+      ],
+      "cpu_total_media_pct": 152.7,
+      "ram_total_media_mib": 155.17,
+      "ram_total_pico_mib": 161.88,
+      "trabalho": {
+        "caso": "comparacao_catalogo8_close",
+        "rota": "/produtos",
+        "conexoes": 8,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "close",
+        "requests": 4367,
+        "rps": 545.52,
+        "p50_ms": 13.09,
+        "p95_ms": 24.99,
+        "p99_ms": 73.94,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 4367,
+        "erros_socket": {},
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 4376,
+          "PassiveOpens": 8752,
+          "RetransSegs": 0
+        }
+      },
+      "webs_cpu_media_pct": 140.88,
+      "webs_ram_pico_mib": 117.25
+    },
+    {
+      "cenario": "catalogo8_keep-alive",
+      "duracao_s": 8.11,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 101.27,
+          "cpu_pico_pct": 123.76,
+          "ram_media_mib": 113.03,
+          "ram_pico_mib": 113.5,
+          "ram_cgroup_pico_mib": 113.53
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 7.39,
+          "cpu_pico_pct": 9.0,
+          "ram_media_mib": 37.86,
+          "ram_pico_mib": 37.94,
+          "ram_cgroup_pico_mib": 105.47
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 3.24,
+          "cpu_pico_pct": 4.08,
+          "ram_media_mib": 4.15,
+          "ram_pico_mib": 4.37,
+          "ram_cgroup_pico_mib": 4.37
+        }
+      ],
+      "cpu_total_media_pct": 111.89,
+      "ram_total_media_mib": 155.04,
+      "ram_total_pico_mib": 155.71,
+      "trabalho": {
+        "caso": "comparacao_catalogo8_keep-alive",
+        "rota": "/produtos",
+        "conexoes": 8,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "keep-alive",
+        "requests": 4926,
+        "rps": 615.5,
+        "p50_ms": 11.76,
+        "p95_ms": 21.88,
+        "p99_ms": 57.0,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 0,
+        "erros_socket": {},
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 9,
+          "PassiveOpens": 18,
+          "RetransSegs": 0
+        }
+      },
+      "webs_cpu_media_pct": 101.27,
+      "webs_ram_pico_mib": 113.5
+    },
+    {
+      "cenario": "catalogo32_close",
+      "duracao_s": 8.12,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 135.95,
+          "cpu_pico_pct": 141.17,
+          "ram_media_mib": 117.39,
+          "ram_pico_mib": 118.92,
+          "ram_cgroup_pico_mib": 118.96
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 8.68,
+          "cpu_pico_pct": 17.91,
+          "ram_media_mib": 37.84,
+          "ram_pico_mib": 38.18,
+          "ram_cgroup_pico_mib": 99.05
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 3.48,
+          "cpu_pico_pct": 4.21,
+          "ram_media_mib": 4.14,
+          "ram_pico_mib": 4.48,
+          "ram_cgroup_pico_mib": 4.48
+        }
+      ],
+      "cpu_total_media_pct": 148.11,
+      "ram_total_media_mib": 159.37,
+      "ram_total_pico_mib": 161.23,
+      "trabalho": {
+        "caso": "comparacao_catalogo32_close",
+        "rota": "/produtos",
+        "conexoes": 32,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "close",
+        "requests": 4516,
+        "rps": 564.04,
+        "p50_ms": 51.62,
+        "p95_ms": 524.25,
+        "p99_ms": 1392.51,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 4516,
+        "erros_socket": {},
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 4549,
+          "PassiveOpens": 9098,
+          "RetransSegs": 0
+        }
+      },
+      "webs_cpu_media_pct": 135.95,
+      "webs_ram_pico_mib": 118.92
+    },
+    {
+      "cenario": "catalogo32_keep-alive",
+      "duracao_s": 8.1,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 100.59,
+          "cpu_pico_pct": 102.27,
+          "ram_media_mib": 117.5,
+          "ram_pico_mib": 119.34,
+          "ram_cgroup_pico_mib": 119.38
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 7.09,
+          "cpu_pico_pct": 7.91,
+          "ram_media_mib": 37.94,
+          "ram_pico_mib": 38.18,
+          "ram_cgroup_pico_mib": 94.98
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 3.08,
+          "cpu_pico_pct": 3.59,
+          "ram_media_mib": 4.27,
+          "ram_pico_mib": 4.44,
+          "ram_cgroup_pico_mib": 4.44
+        }
+      ],
+      "cpu_total_media_pct": 110.77,
+      "ram_total_media_mib": 159.71,
+      "ram_total_pico_mib": 161.71,
+      "trabalho": {
+        "caso": "comparacao_catalogo32_keep-alive",
+        "rota": "/produtos",
+        "conexoes": 32,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "keep-alive",
+        "requests": 5238,
+        "rps": 654.36,
+        "p50_ms": 45.88,
+        "p95_ms": 536.12,
+        "p99_ms": 1100.5,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 0,
+        "erros_socket": {},
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 33,
+          "PassiveOpens": 66,
+          "RetransSegs": 0
+        }
+      },
+      "webs_cpu_media_pct": 100.59,
+      "webs_ram_pico_mib": 119.34
+    },
+    {
+      "cenario": "catalogo128_close",
+      "duracao_s": 8.13,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 140.3,
+          "cpu_pico_pct": 147.05,
+          "ram_media_mib": 133.09,
+          "ram_pico_mib": 138.04,
+          "ram_cgroup_pico_mib": 138.07
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 7.49,
+          "cpu_pico_pct": 10.03,
+          "ram_media_mib": 37.96,
+          "ram_pico_mib": 38.46,
+          "ram_cgroup_pico_mib": 94.36
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 3.25,
+          "cpu_pico_pct": 3.61,
+          "ram_media_mib": 4.0,
+          "ram_pico_mib": 4.2,
+          "ram_cgroup_pico_mib": 4.2
+        }
+      ],
+      "cpu_total_media_pct": 151.05,
+      "ram_total_media_mib": 175.04,
+      "ram_total_pico_mib": 180.47,
+      "trabalho": {
+        "caso": "comparacao_catalogo128_close",
+        "rota": "/produtos",
+        "conexoes": 128,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "close",
+        "requests": 5048,
+        "rps": 629.3,
+        "p50_ms": 192.25,
+        "p95_ms": 902.1,
+        "p99_ms": 1453.92,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 5048,
+        "erros_socket": {},
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 5177,
+          "PassiveOpens": 10354,
+          "RetransSegs": 6
+        }
+      },
+      "webs_cpu_media_pct": 140.3,
+      "webs_ram_pico_mib": 138.04
+    },
+    {
+      "cenario": "catalogo128_keep-alive",
+      "duracao_s": 8.15,
+      "amostras": 18,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 101.62,
+          "cpu_pico_pct": 117.44,
+          "ram_media_mib": 129.84,
+          "ram_pico_mib": 135.68,
+          "ram_cgroup_pico_mib": 135.71
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 6.94,
+          "cpu_pico_pct": 7.77,
+          "ram_media_mib": 38.48,
+          "ram_pico_mib": 38.71,
+          "ram_cgroup_pico_mib": 94.61
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 2.97,
+          "cpu_pico_pct": 3.57,
+          "ram_media_mib": 3.91,
+          "ram_pico_mib": 4.04,
+          "ram_cgroup_pico_mib": 4.04
+        }
+      ],
+      "cpu_total_media_pct": 111.52,
+      "ram_total_media_mib": 172.23,
+      "ram_total_pico_mib": 178.18,
+      "trabalho": {
+        "caso": "comparacao_catalogo128_keep-alive",
+        "rota": "/produtos",
+        "conexoes": 128,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "keep-alive",
+        "requests": 5366,
+        "rps": 668.0,
+        "p50_ms": 145.64,
+        "p95_ms": 1047.1,
+        "p99_ms": 2284.35,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 0,
+        "erros_socket": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 15
+        },
+        "erros_http": 0,
+        "tcp_delta": {
+          "ActiveOpens": 115,
+          "PassiveOpens": 230,
+          "RetransSegs": 3
+        }
+      },
+      "webs_cpu_media_pct": 101.62,
+      "webs_ram_pico_mib": 135.68
+    },
+    {
+      "cenario": "vendas_close",
+      "duracao_s": 16.42,
+      "amostras": 34,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 94.02,
+          "cpu_pico_pct": 112.27,
+          "ram_media_mib": 114.42,
+          "ram_pico_mib": 130.01,
+          "ram_cgroup_pico_mib": 130.05
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 8.62,
+          "cpu_pico_pct": 15.53,
+          "ram_media_mib": 39.95,
+          "ram_pico_mib": 41.05,
+          "ram_cgroup_pico_mib": 98.18
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 0.26,
+          "cpu_pico_pct": 0.53,
+          "ram_media_mib": 3.78,
+          "ram_pico_mib": 3.84,
+          "ram_cgroup_pico_mib": 3.84
+        }
+      ],
+      "cpu_total_media_pct": 102.89,
+      "ram_total_media_mib": 158.14,
+      "ram_total_pico_mib": 172.28,
+      "trabalho": null,
+      "webs_cpu_media_pct": 94.02,
+      "webs_ram_pico_mib": 130.01
+    },
+    {
+      "cenario": "vendas_keep-alive",
+      "duracao_s": 16.4,
+      "amostras": 34,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 90.54,
+          "cpu_pico_pct": 108.23,
+          "ram_media_mib": 112.73,
+          "ram_pico_mib": 118.53,
+          "ram_cgroup_pico_mib": 118.64
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 8.64,
+          "cpu_pico_pct": 15.99,
+          "ram_media_mib": 41.14,
+          "ram_pico_mib": 42.07,
+          "ram_cgroup_pico_mib": 100.18
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 0.25,
+          "cpu_pico_pct": 0.41,
+          "ram_media_mib": 3.76,
+          "ram_pico_mib": 3.86,
+          "ram_cgroup_pico_mib": 3.86
+        }
+      ],
+      "cpu_total_media_pct": 99.44,
+      "ram_total_media_mib": 157.63,
+      "ram_total_pico_mib": 163.38,
+      "trabalho": null,
+      "webs_cpu_media_pct": 90.54,
+      "webs_ram_pico_mib": 118.53
+    },
+    {
+      "cenario": "4webs_close",
+      "duracao_s": 8.02,
+      "amostras": 17,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 124.12,
+          "cpu_pico_pct": 132.23,
+          "ram_media_mib": 111.44,
+          "ram_pico_mib": 112.0,
+          "ram_cgroup_pico_mib": 112.11
+        },
+        {
+          "container": "padaria-res-1a0edd4b-web-2",
+          "papel": "web",
+          "cpu_media_pct": 149.25,
+          "cpu_pico_pct": 201.7,
+          "ram_media_mib": 104.59,
+          "ram_pico_mib": 125.17,
+          "ram_cgroup_pico_mib": 129.7
+        },
+        {
+          "container": "padaria-res-1a0edd4b-web-3",
+          "papel": "web",
+          "cpu_media_pct": 141.16,
+          "cpu_pico_pct": 184.84,
+          "ram_media_mib": 93.15,
+          "ram_pico_mib": 104.27,
+          "ram_cgroup_pico_mib": 104.3
+        },
+        {
+          "container": "padaria-res-1a0edd4b-web-4",
+          "papel": "web",
+          "cpu_media_pct": 147.2,
+          "cpu_pico_pct": 190.02,
+          "ram_media_mib": 101.52,
+          "ram_pico_mib": 117.01,
+          "ram_cgroup_pico_mib": 117.06
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 29.32,
+          "cpu_pico_pct": 31.08,
+          "ram_media_mib": 47.78,
+          "ram_pico_mib": 47.98,
+          "ram_cgroup_pico_mib": 106.08
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 9.73,
+          "cpu_pico_pct": 10.44,
+          "ram_media_mib": 4.37,
+          "ram_pico_mib": 4.82,
+          "ram_cgroup_pico_mib": 4.82
+        }
+      ],
+      "cpu_total_media_pct": 600.78,
+      "ram_total_media_mib": 462.85,
+      "ram_total_pico_mib": 510.45,
+      "trabalho": {
+        "caso": "4_webs_close",
+        "conexao": "close",
+        "rps": 1494.69,
+        "p99_pior_instancia_ms": 392.32,
+        "instancias": [
+          {
+            "caso": "comparacao_4webs_0_close",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "close",
+            "requests": 3033,
+            "rps": 378.66,
+            "p50_ms": 19.61,
+            "p95_ms": 35.76,
+            "p99_ms": 95.69,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 3033,
+            "erros_socket": {},
+            "erros_http": 0
+          },
+          {
+            "caso": "comparacao_4webs_1_close",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "close",
+            "requests": 2986,
+            "rps": 372.76,
+            "p50_ms": 19.38,
+            "p95_ms": 37.11,
+            "p99_ms": 105.64,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 2986,
+            "erros_socket": {},
+            "erros_http": 0
+          },
+          {
+            "caso": "comparacao_4webs_2_close",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "close",
+            "requests": 2989,
+            "rps": 373.41,
+            "p50_ms": 19.47,
+            "p95_ms": 36.1,
+            "p99_ms": 103.56,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 2989,
+            "erros_socket": {},
+            "erros_http": 0
+          },
+          {
+            "caso": "comparacao_4webs_3_close",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "close",
+            "requests": 2961,
+            "rps": 369.86,
+            "p50_ms": 19.48,
+            "p95_ms": 37.06,
+            "p99_ms": 392.32,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 2961,
+            "erros_socket": {},
+            "erros_http": 0
+          }
+        ]
+      },
+      "webs_cpu_media_pct": 561.73,
+      "webs_ram_pico_mib": 458.37
+    },
+    {
+      "cenario": "4webs_keep-alive",
+      "duracao_s": 8.01,
+      "amostras": 17,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-1a0edd4b-web-1",
+          "papel": "web",
+          "cpu_media_pct": 98.49,
+          "cpu_pico_pct": 99.69,
+          "ram_media_mib": 111.18,
+          "ram_pico_mib": 111.65,
+          "ram_cgroup_pico_mib": 111.76
+        },
+        {
+          "container": "padaria-res-1a0edd4b-web-2",
+          "papel": "web",
+          "cpu_media_pct": 104.47,
+          "cpu_pico_pct": 115.33,
+          "ram_media_mib": 113.14,
+          "ram_pico_mib": 113.8,
+          "ram_cgroup_pico_mib": 118.34
+        },
+        {
+          "container": "padaria-res-1a0edd4b-web-3",
+          "papel": "web",
+          "cpu_media_pct": 103.56,
+          "cpu_pico_pct": 112.52,
+          "ram_media_mib": 101.65,
+          "ram_pico_mib": 104.12,
+          "ram_cgroup_pico_mib": 104.15
+        },
+        {
+          "container": "padaria-res-1a0edd4b-web-4",
+          "papel": "web",
+          "cpu_media_pct": 103.77,
+          "cpu_pico_pct": 120.54,
+          "ram_media_mib": 112.39,
+          "ram_pico_mib": 116.64,
+          "ram_cgroup_pico_mib": 116.69
+        },
+        {
+          "container": "padaria-res-1a0edd4b-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 29.01,
+          "cpu_pico_pct": 31.37,
+          "ram_media_mib": 47.85,
+          "ram_pico_mib": 48.09,
+          "ram_cgroup_pico_mib": 106.19
+        },
+        {
+          "container": "padaria-res-1a0edd4b-redis",
+          "papel": "redis",
+          "cpu_media_pct": 9.24,
+          "cpu_pico_pct": 10.38,
+          "ram_media_mib": 4.23,
+          "ram_pico_mib": 4.68,
+          "ram_cgroup_pico_mib": 4.68
+        }
+      ],
+      "cpu_total_media_pct": 448.53,
+      "ram_total_media_mib": 490.45,
+      "ram_total_pico_mib": 496.96,
+      "trabalho": {
+        "caso": "4_webs_keep-alive",
+        "conexao": "keep-alive",
+        "rps": 1931.37,
+        "p99_pior_instancia_ms": 113.39,
+        "instancias": [
+          {
+            "caso": "comparacao_4webs_0_keep-alive",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "keep-alive",
+            "requests": 3573,
+            "rps": 446.22,
+            "p50_ms": 16.34,
+            "p95_ms": 32.52,
+            "p99_ms": 113.39,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 0,
+            "erros_socket": {},
+            "erros_http": 0
+          },
+          {
+            "caso": "comparacao_4webs_1_keep-alive",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "keep-alive",
+            "requests": 3960,
+            "rps": 494.66,
+            "p50_ms": 14.62,
+            "p95_ms": 30.53,
+            "p99_ms": 102.73,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 0,
+            "erros_socket": {},
+            "erros_http": 0
+          },
+          {
+            "caso": "comparacao_4webs_2_keep-alive",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "keep-alive",
+            "requests": 3925,
+            "rps": 490.24,
+            "p50_ms": 14.87,
+            "p95_ms": 29.5,
+            "p99_ms": 105.64,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 0,
+            "erros_socket": {},
+            "erros_http": 0
+          },
+          {
+            "caso": "comparacao_4webs_3_keep-alive",
+            "rota": "/produtos",
+            "conexoes": 8,
+            "cache": true,
+            "returncode": 0,
+            "conexao": "keep-alive",
+            "requests": 4004,
+            "rps": 500.25,
+            "p50_ms": 14.52,
+            "p95_ms": 29.19,
+            "p99_ms": 98.69,
+            "respostas_nao_200": 0,
+            "respostas_connection_close": 0,
+            "erros_socket": {},
+            "erros_http": 0
+          }
+        ]
+      },
+      "webs_cpu_media_pct": 410.29,
+      "webs_ram_pico_mib": 444.89
+    }
+  ],
+  "fim": "2026-12-11T12:25:03.987145-03:00",
+  "servidor_atualizado": {
+    "image": "sha256:75b458c4e88bce2177b5e9874e995b9cc0b7763ed9373fbc5d151746f575c8d4",
+    "health": "healthy",
+    "prova_8080": [
+      {
+        "status": 200,
+        "socket_local": [
+          "127.0.0.1",
+          55232
+        ],
+        "connection": null,
+        "body": "ok"
+      },
+      {
+        "status": 200,
+        "socket_local": [
+          "127.0.0.1",
+          55232
+        ],
+        "connection": null,
+        "body": "ok"
+      },
+      {
+        "status": 200,
+        "socket_local": [
+          "127.0.0.1",
+          55232
+        ],
+        "connection": null,
+        "body": "ok"
+      }
+    ],
+    "prontidao": {
+      "status": "pronto",
+      "banco": "ok",
+      "esquema": 5,
+      "esquema_esperado": 5,
+      "outbox_pendentes": 6
+    },
+    "relay_tcp_nodelay": true
+  }
+}

@@ -29,6 +29,7 @@ WORKER := $(CURDIR)/target/padaria-worker
 SIM := $(CURDIR)/target/ifood-sim
 TAREFAS := $(CURDIR)/target/padaria-tarefas
 UNIT := $(CURDIR)/target/unit-test
+CACHE_TEST := $(CURDIR)/target/cache-test
 SOURCES := $(shell find src -name '*.clj')
 TESTS := $(shell find test -name '*.clj')
 
@@ -43,11 +44,11 @@ N ?= 1
 
 .PHONY: help deps up down reset psql topics compilador build run worker tarefas sim sim-invalido \
         test smoke check interop-probes clean frontend frontend-dev \
-        imagem docker-up docker-down docker-logs docker-sim docker-smoke
+        imagem docker-up docker-down docker-logs docker-sim docker-smoke cache-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
 
 help:
 	@echo "make deps            baixa os jars de deps.txt (confere SHA-1)"
-	@echo "make up              sobe PostgreSQL, Kafka e Mailpit (docker compose) e cria os tópicos"
+	@echo "make up              sobe PostgreSQL, Redis, Kafka e Mailpit e cria os tópicos"
 	@echo "make down            para todos os containers, inclusive os da aplicação (mantém os dados)"
 	@echo "make reset           apaga os volumes, recria banco e tópicos"
 	@echo "make psql            psql dentro do container"
@@ -62,6 +63,10 @@ help:
 	@echo "make sim N=5         publica N pedidos simulados do iFood"
 	@echo "make sim-invalido    publica uma mensagem malformada (vai para a DLQ)"
 	@echo "make test            testes unitários (JVM, sem banco nem Kafka)"
+	@echo "make cache-test      integração Redis + PostgreSQL: TTL, invalidação, rollback e locks"
+	@echo "make cache-http-smoke cache entre duas instâncias e corrida venda/fechamento"
+	@echo "make resiliencia     carga HTTP e falhas numa stack Docker descartável (exige wrk)"
+	@echo "make keepalive       compara Connection: keep-alive e close com prova de socket, CPU e RAM"
 	@echo "make smoke           ponta a ponta: HTTP + login + Kafka + worker + banco"
 	@echo "make check           test + smoke"
 	@echo "make interop-probes  sondas dos limites da interop Java (target/interop/)"
@@ -151,10 +156,28 @@ test: $(UNIT)
 	$(UNIT)
 	npm --prefix frontend test
 
+$(CACHE_TEST): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
+	$(call compilar,test/padaria/cache_integration.clj,$@,--source-path test)
+
+cache-test: $(CACHE_TEST)
+	$(CACHE_TEST)
+
+cache-http-smoke: build
+	python3 scripts/cache-http-smoke.py
+
+docker-cache-http-smoke: imagem
+	CACHE_HTTP_WEB=$(CURDIR)/scripts/em-container/padaria python3 scripts/cache-http-smoke.py
+
+resiliencia: imagem
+	python3 scripts/resiliencia.py
+
+keepalive: imagem
+	python3 scripts/resiliencia.py --cenarios comparar_conexoes --duracao 8 --saida target/keepalive-comparacao
+
 smoke: build
 	scripts/smoke.sh $(WEB) $(WORKER) $(SIM) $(TAREFAS)
 
-check: test smoke
+check: test cache-test cache-http-smoke smoke
 
 # ---- Aplicação em containers. Os binários continuam vindo de `make build`
 # (imagem do compilador); docker/app.Dockerfile os empacota com um JRE 21.
@@ -178,22 +201,12 @@ docker-sim:
 	$(EM_CONTAINER)/ifood-sim $(N)
 
 # Mesmo roteiro de `make smoke`, com os binários em containers descartáveis.
-# O worker e as tarefas do perfil app usariam o mesmo grupo consumidor e a
-# mesma outbox, então precisam estar parados. O worker não trata SIGTERM e não
-# sai do grupo ao parar: o Kafka só o remove quando a sessão expira (45 s).
-# Por isso o alvo espera o grupo padaria-worker ficar sem membros; se outro
-# worker (no host, por exemplo) estiver ativo, desiste em cerca de 90 s.
+# O smoke usa grupo Kafka próprio. As tarefas precisam estar paradas para
+# que a verificação de entrega da outbox fique a cargo do processo do teste.
 docker-smoke: imagem
-	@if [ -n "$$(docker compose --profile app ps --quiet worker tarefas)" ]; then \
-	  echo "docker-smoke: pare o worker e as tarefas em container (make docker-down)" >&2; exit 1; \
+	@if [ -n "$$(docker compose --profile app ps --quiet tarefas)" ]; then \
+	  echo "docker-smoke: pare as tarefas em container (docker compose stop tarefas)" >&2; exit 1; \
 	fi
-	@for i in $$(seq 1 30); do \
-	  n=$$($(KAFKA_GRUPOS) --describe --group padaria-worker --members 2>/dev/null | grep -c '^padaria-worker ' || true); \
-	  [ "$$n" = 0 ] && break; \
-	  [ $$i = 1 ] && echo "docker-smoke: esperando o grupo padaria-worker ficar sem consumidores ($$n ativo(s))"; \
-	  [ $$i = 30 ] && { echo "docker-smoke: o grupo padaria-worker segue com consumidores; há um worker rodando?" >&2; exit 1; }; \
-	  sleep 2; \
-	done
 	scripts/smoke.sh $(EM_CONTAINER)/padaria $(EM_CONTAINER)/padaria-worker \
 	  $(EM_CONTAINER)/ifood-sim $(EM_CONTAINER)/padaria-tarefas
 

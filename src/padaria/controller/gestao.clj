@@ -2,7 +2,6 @@
 ;; e-mail), trilha de auditoria e troca da própria senha.
 (ns padaria.controller.gestao
   (:require [clojure.string :as str]
-            [padaria.cache :as cache]
             [padaria.controller.usuarios :as usuarios]
             [padaria.db.postgres :as pg]
             [padaria.formato :as formato]
@@ -32,7 +31,7 @@
 (defn- top-30-dias
   "Mais vendidos dos últimos 30 dias, em cache por 60 s (consulta pesada)."
   [db hoje]
-  (cache/buscar! [:top-30 hoje] 60000 #(rel/top-produtos db (formato/somar-dias hoje -29) hoje 5)))
+  (pg/com-cache db [:top-30 hoje] 60000 #(rel/top-produtos db (formato/somar-dias hoje -29) hoje 5)))
 
 (defn painel
   "GET /painel — o dia da padaria num relance."

@@ -275,10 +275,11 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 
 | Peça | Tecnologia |
 |---|---|
-| Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler` (`sha-eb27a75` de 10/12/2026, fixada por digest), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
+| Compilador | `clojure-native` da imagem `ghcr.io/ewertondcsilv/clojure-compiler:v0.0.4` (digest fixado em 11/12/2026), mais o JDK 21 do Eclipse Temurin para `--jvm-interop` |
 | Containers da aplicação | Imagem `randon-cljn-app` sobre `eclipse-temurin:21-jre` (fixada por digest), com `socat` para publicar a porta do web e o `tini` do Docker (`init: true`) como PID 1 |
 | HTTP | Servidor nativo do runtime (`http-server-open/accept/respond/close`), chamado diretamente, sem Pedestal |
 | Banco | PostgreSQL 16 em Docker, via JDBC (`org.postgresql` 42.7.15) |
+| Cache | Redis 7.4 em Docker, via Jedis 8.1.0 síncrono; consultas e respostas privadas com TTL e versão do PostgreSQL |
 | Eventos | Kafka 3.9 (KRaft) em Docker, via `kafka-clients` 3.9.0 |
 | JSON | Jackson 2.23 (parser streaming e `JsonNodeFactory`) |
 | CPF e CNPJ | Caelum Stella 2.2.2 (`CPFValidator`, `CNPJValidator`) |
@@ -315,8 +316,7 @@ executa o `clojure-native` da imagem publicada pelo projeto do compilador:
 
 - **Imagem.** `docker/compilador.Dockerfile` parte de
   `ghcr.io/ewertondcsilv/clojure-compiler`, fixada pelo digest da tag
-  `sha-eb27a75` de 10/12/2026 (merge `eb27a75` do master, com o reader novo:
-  literais hexadecimais, escapes completos de string e caractere, metadados).
+  `v0.0.4` (a quarta versão publicada; não existe uma tag literal `v4`).
   A imagem publicada não traz
   JDK, e `--jvm-interop` precisa de `javac` e dos headers JNI no build; por
   isso o Dockerfile copia o JDK 21 do Eclipse Temurin, também fixado por
@@ -345,7 +345,7 @@ git clone https://github.com/EwertonDCSilv/poc-pdv-padaria-clojure-compiled.git
 cd poc-pdv-padaria-clojure-compiled
 
 make deps        # baixa os jars para lib/ e confere o SHA-1
-make up          # PostgreSQL (5544), Kafka (9094) e Mailpit (8025) em 127.0.0.1, mais os tópicos
+make up          # PostgreSQL (5544), Redis (6380), Kafka (9094) e Mailpit (8025), mais os tópicos
 make run         # painel em http://127.0.0.1:8080
 ```
 
@@ -473,27 +473,43 @@ rode `make frontend-dev` junto com `make run` e atualize o navegador após edita
 
 ```bash
 make test           # testes Clojure compilados + testes do front (transporte JSON e valores)
+make cache-test     # Redis + PostgreSQL: TTL, updates, commits fora de ordem, rollback e locks
+make cache-http-smoke # duas instâncias web: cache compartilhado e venda versus fechamento (Python 3)
 make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, promoções, CPF, lojas e
                     # terminais, estoque, encomendas, relatórios, /ready, /metrics,
                     # bloqueio de login, Kafka, worker, outbox, e-mail (Mailpit) e banco
-make check          # test + smoke
+make check          # test + cache-test + cache-http-smoke + smoke
 make docker-smoke   # o mesmo smoke, com cada binário num container descartável
+make docker-cache-http-smoke # cache e concorrência entre duas instâncias em containers
+make resiliencia    # carga HTTP, escala e falhas em uma stack descartável (Docker + Python 3 + wrk)
+make keepalive      # keep-alive vs close, reuso do socket, CPU, RAM e vendas
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
 ```
 
 `make test` dispensa PostgreSQL e Kafka, mas usa a JVM do host nas chamadas Java.
 `make smoke` exige os serviços de `make up` e inicia seu próprio worker e seu
-próprio `padaria-tarefas`. Pare o worker manual antes de rodá-lo, pois ambos
-usam o mesmo grupo consumidor. O smoke também exige `jq`.
+próprio `padaria-tarefas`. O worker usa um grupo Kafka exclusivo do smoke
+(`SMOKE_KAFKA_GROUP` permite defini-lo). O smoke também exige `jq`.
 
 `make docker-smoke` monta a imagem e passa ao smoke os links de
 `scripts/em-container/`, que executam cada binário com `docker compose run`.
-Ele recusa rodar com o worker ou as tarefas do perfil `app` ativos. Antes de
-começar, espera o grupo `padaria-worker` ficar sem consumidores; um worker
-ativo no host também o bloqueia.
+Ele recusa rodar com as tarefas do perfil `app` ativas para não disputar a
+entrega da outbox com o processo do teste. O worker normal pode continuar ativo.
 Para rodar só os testes do front: `npm --prefix frontend test`.
 
+As medições de vazão, latência, escala e falhas estão em
+[Capacidade e resiliência HTTP](docs/capacidade.md), com resultados e limites
+do ambiente de teste.
+
+A imagem v0.0.4 já oferece keep-alive HTTP/1.1 por padrão. O
+[comparativo de conexões persistentes](docs/keepalive.md) comprova o reuso do
+socket e mede explicitamente `Connection: keep-alive` e `Connection: close`.
+
 ## Configuração
+
+O cache compartilhado e as transações com locks estão descritos em
+[Cache Redis e concorrência](docs/CACHE.md), incluindo TTLs, invalidação por
+escritas e os testes de integração.
 
 Variáveis de ambiente e valores padrão:
 
@@ -502,7 +518,10 @@ Variáveis de ambiente e valores padrão:
 | `PORT` | `8080` |
 | `DB_URL` | `jdbc:postgresql://127.0.0.1:5544/padaria` |
 | `DB_USER` / `DB_PASSWORD` | `padaria` |
+| `REDIS_URL` | `redis://127.0.0.1:6380/0` (no Compose: `redis://redis:6379/0`) |
+| `CACHE_ATIVO` / `CACHE_PREFIXO` | `true` / `padaria:v4`; `false` desliga o cache |
 | `KAFKA_BOOTSTRAP` | `127.0.0.1:9094` |
+| `KAFKA_GROUP` | `padaria-worker` (o smoke escolhe um grupo próprio) |
 | `ADMIN_EMAIL` / `ADMIN_SENHA` | `admin@padaria.local` / `padaria123` |
 | `WORKER_MAX_CICLOS` | sem limite (o worker encerra após n polls de 1 s) |
 | `PIX_CHAVE` / `PIX_NOME` / `PIX_CIDADE` | `pix@padaria.local` / `Padaria Randon` / `Sao Paulo` |
@@ -805,7 +824,7 @@ src/padaria/
   qrcode.clj               QR Code com zxing, convertido em caminho SVG
   email.clj                SMTP com Jakarta Mail
   relatorios.clj           consultas do período e resumo do dia
-  cache.clj                cache com validade em atom
+  cache.clj                cache Redis via Jedis, TTL, fallback e contadores
   formato.clj              moeda pt-BR e datas no fuso de São Paulo
 frontend/
   src/app.jsx              layout React, navegação e envio de formulários

@@ -6,6 +6,8 @@ x-app-env: &app-env
   KAFKA_BOOTSTRAP: kafka:9092
   SMTP_HOST: mailpit
   SMTP_PORT: "1025"
+  REDIS_URL: redis://redis:6379/0
+  CACHE_PREFIXO: padaria:v4
 
 x-app-deps: &app-deps
   postgres:
@@ -27,6 +29,17 @@ x-app: &app
   depends_on: *app-deps
 
 services:
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "127.0.0.1:6380:6379"
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
   postgres:
     image: postgres:16-alpine
     container_name: randon-cljn-postgres

@@ -1,12 +1,89 @@
-;; padaria.cache — cache em memória com prazo de validade (TTL) num atom.
-;;
-;; O servidor é single-thread, então o atom serve de memória do processo sem
-;; disputa. `consultar` é puro (recebe o mapa e o instante) para ser testável;
-;; `buscar!` aplica-o ao atom global com o relógio do sistema (java.time).
+;; Cache compartilhado por processos, via Jedis síncrono. Falhas do Redis
+;; abrem um intervalo de 5 s sem tentativas; o chamador consulta o banco.
+;; A versão vem do PostgreSQL, portanto uma escrita não depende de conseguir
+;; invalidar o Redis. Entradas de versões anteriores somem pelo TTL.
 (ns padaria.cache
-  (:import (java.time Instant)))
+  (:require [padaria.json :as json])
+  (:import (java.time Instant Duration)
+           (java.security MessageDigest)
+           (java.nio.charset StandardCharsets)
+           (java.util HexFormat)
+           (redis.clients.jedis RedisClient ConnectionPoolConfig DefaultJedisClientConfig)))
 
-(def ^:private entradas (atom {}))
+(defn criar [cfg]
+  {:url (:redis-url cfg) :prefixo (:cache-prefixo cfg)
+   :ativo (:cache-ativo cfg) :cliente (atom nil) :retentar-em (atom 0)
+   :contadores (atom {:acertos 0 :faltas 0 :falhas 0})})
+
+(defn- agora [] (.toEpochMilli (Instant/now)))
+
+(defn ativo? [cache]
+  (and cache (:ativo cache) (>= (agora) @(:retentar-em cache))))
+
+(defn medidores [cache]
+  (let [c (if cache @(:contadores cache) {})]
+    [["padaria_cache_acertos_total" "Leituras atendidas pelo Redis neste processo." (get c :acertos 0) "counter"]
+     ["padaria_cache_faltas_total" "Leituras calculadas após falta no Redis." (get c :faltas 0) "counter"]
+     ["padaria_cache_falhas_total" "Falhas no Redis; consultas seguem pelo banco." (get c :falhas 0) "counter"]]))
+
+(defn fechar! [cache]
+  (when cache
+    (when-let [c @(:cliente cache)]
+      (reset! (:cliente cache) nil)
+      (try (.close c) (catch Exception _ nil)))))
+
+(defn- cliente! [cache]
+  (or @(:cliente cache)
+      (let [pool (ConnectionPoolConfig.)
+            b (RedisClient/builder)
+            cfg (DefaultJedisClientConfig/builder)]
+        (.setMaxTotal pool 2)
+        (.setMaxIdle pool 1)
+        (.setMaxWait pool (Duration/ofMillis 200))
+        (.connectionTimeoutMillis cfg 200)
+        (.socketTimeoutMillis cfg 200)
+        (.clientConfig b (.build cfg))
+        (.fromURI b (:url cache))
+        (.poolConfig b pool)
+        (reset! (:cliente cache) (.build b)))))
+
+(defn- falhou! [cache]
+  (swap! (:contadores cache) update :falhas inc)
+  (reset! (:retentar-em cache) (+ (agora) 5000))
+  (fechar! cache))
+
+(defn chave
+  "Chave opaca e limitada: não expõe filtros, dados pessoais nem credenciais."
+  [prefixo identidade versao]
+  (let [digest (MessageDigest/getInstance "SHA-256")]
+    ;; Charset.encode mantém o ByteBuffer na JVM; String.getBytes vira uma
+    ;; coleção nativa na ponte e não pode ser passada a MessageDigest.
+    (.update digest (.encode StandardCharsets/UTF_8 (pr-str [identidade versao])))
+    (str prefixo ":" (.formatHex (HexFormat/of) (.digest digest)))))
+
+(defn- ler! [cache k]
+  (try
+    (when-let [s (.get (cliente! cache) k)]
+      {:valor (json/ler s)})
+    (catch Exception _ (falhou! cache) nil)))
+
+(defn buscar!
+  "Consulta cache-aside com TTL em ms. (f) roda uma vez no miss/falha e
+  suas exceções propagam. `guardar?` permite recusar erros HTTP e cookies."
+  [cache identidade versao ttl f guardar?]
+  (if-not (ativo? cache)
+    (f)
+    (let [k (chave (:prefixo cache) identidade versao)
+          e (ler! cache k)]
+      (if e
+        (do (swap! (:contadores cache) update :acertos inc) (:valor e))
+        (let [v (f)]
+          (swap! (:contadores cache) update :faltas inc)
+          (when (and (ativo? cache) (guardar? v))
+            (try
+              (.psetex (cliente! cache) k ttl (json/escrever v))
+              (catch Exception _ (falhou! cache))))
+          v)))))
 
 (defn consultar
   "Procura `chave` em `cache` no instante `agora` (ms). Se ausente ou vencida,
@@ -17,11 +94,3 @@
       {:valor (:valor e) :cache cache :novo? false}
       (let [v (f)]
         {:valor v :cache (assoc cache chave {:valor v :expira (+ agora ttl)}) :novo? true}))))
-
-(defn buscar!
-  "Valor de `chave` no cache do processo, recalculado por (f) a cada `ttl` ms."
-  [chave ttl f]
-  (let [r (consultar @entradas chave (.toEpochMilli (Instant/now)) ttl f)]
-    (when (:novo? r)
-      (reset! entradas (:cache r)))
-    (:valor r)))

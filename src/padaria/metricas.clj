@@ -78,8 +78,8 @@
 (defn- linhas-medidores
   "Medidores lidos na hora da coleta: [[nome ajuda valor]]."
   [medidores]
-  (mapcat (fn [[nome ajuda valor]]
-            [(str "# HELP " nome " " ajuda) (str "# TYPE " nome " gauge") (str nome " " valor)])
+  (mapcat (fn [[nome ajuda valor tipo]]
+            [(str "# HELP " nome " " ajuda) (str "# TYPE " nome " " (or tipo "gauge")) (str nome " " valor)])
           medidores))
 
 (defn texto

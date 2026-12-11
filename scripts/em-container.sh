@@ -27,7 +27,7 @@ case "${binario}" in
 esac
 
 args=(--rm --no-deps -T)
-for var in ADMIN_EMAIL ADMIN_SENHA WORKER_MAX_CICLOS TAREFAS_MAX_CICLOS TAREFAS_DIARIAS \
+for var in ADMIN_EMAIL ADMIN_SENHA KAFKA_GROUP WORKER_MAX_CICLOS TAREFAS_MAX_CICLOS TAREFAS_DIARIAS \
   TAREFAS_INTERVALO_S ALERTA_ESTOQUE_HORA RESUMO_HORA; do
   if [[ -n "${!var+x}" ]]; then
     args+=(--env "${var}=${!var}")

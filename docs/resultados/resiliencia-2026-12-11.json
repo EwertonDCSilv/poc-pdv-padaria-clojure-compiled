@@ -1,0 +1,832 @@
+{
+  "data": "2026-12-11",
+  "fuso": "America/Sao_Paulo",
+  "ambiente": {
+    "kernel": "6.14.0-37-generic",
+    "cpu_logicas": 12,
+    "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           48 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  12\nOn-line CPU(s) list:                     0-11\nVendor ID:                               AuthenticAMD\nModel name:                              AMD Ryzen 5 8600G w/ Radeon 760M Graphics\nCPU family:                              25\nModel:                                   117\nThread(s) per core:                      2\nCore(s) per socket:                      6\nSocket(s):                               1\nStepping:                                2\nFrequency boost:                         enabled\nCPU(s) scaling MHz:                      88%\nCPU max MHz:                             5016.0000\nCPU min MHz:                             400.0000\nBogoMIPS:                                8699.49\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good amd_lbr_v2 nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpb cat_l3 cdp_l3 hw_pstate ssbd mba perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk avx512_bf16 clzero irperf xsaveerptr rdpru wbnoinvd cppc arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold avic vgif x2avic v_spec_ctrl vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid overflow_recov succor smca fsrm flush_l1d amd_lbr_pmc_freeze\nVirtualization:                          AMD-V\nL1d cache:                               192 KiB (6 instances)\nL1i cache:                               192 KiB (6 instances)\nL2 cache:                                6 MiB (6 instances)\nL3 cache:                                16 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-11\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Mitigation; Safe RET\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; STIBP always-on; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Mitigation; Clear CPU buffers\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace\n",
+    "memoria": "               total        used        free      shared  buff/cache   available\nMem:           31249       19403        2006        1676       11969       11846\nSwap:          20991        5562       15429\n",
+    "imagem": "sha256:896fc80e6c9afa4e3705006d34edcc43457492160d6a670a78756aed78e287f7",
+    "commit": "2e20a7daf90d55052950f247d5519ac11bf9ac23",
+    "duracao_por_caso_s": 6,
+    "limite_memoria_web_mib": 512,
+    "limite_cpu_web": "sem cota",
+    "base": {
+      "produtos": 500,
+      "vendas": 20000,
+      "itens_venda": 20000
+    },
+    "sha256_fontes": "82208786814e6ceba65502852bd6e40c4bae51bde558d4166b4f63e13fe1780e"
+  },
+  "metodo": {
+    "leitura_escala_postgres": "tmpfs",
+    "sustentada_falhas_escritas_postgres": "volume anônimo próprio",
+    "replicas": "wrk paralelo por instância, sem balanceador; total de 32 conexões",
+    "p99_escala": "maior p99 por instância, não percentil agregado",
+    "limites": "triagem local curta, sem garantia de SLO em produção"
+  },
+  "carga": [
+    {
+      "caso": "saude_c1",
+      "rota": "/health",
+      "conexoes": 1,
+      "cache": true,
+      "returncode": 0,
+      "requests": 13827,
+      "rps": 2266.85,
+      "p50_ms": 0.38,
+      "p95_ms": 1.51,
+      "p99_ms": 2.86,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "saude_c16",
+      "rota": "/health",
+      "conexoes": 16,
+      "cache": true,
+      "returncode": 0,
+      "requests": 16514,
+      "rps": 2751.62,
+      "p50_ms": 5.24,
+      "p95_ms": 219.39,
+      "p99_ms": 900.28,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "saude_c64",
+      "rota": "/health",
+      "conexoes": 64,
+      "cache": true,
+      "returncode": 0,
+      "requests": 16730,
+      "rps": 2781.79,
+      "p50_ms": 21.95,
+      "p95_ms": 894.38,
+      "p99_ms": 1838.35,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "catalogo_c1",
+      "rota": "/produtos",
+      "conexoes": 1,
+      "cache": true,
+      "returncode": 0,
+      "requests": 663,
+      "rps": 110.39,
+      "p50_ms": 2.68,
+      "p95_ms": 42.84,
+      "p99_ms": 54.39,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "catalogo_c8",
+      "rota": "/produtos",
+      "conexoes": 8,
+      "cache": true,
+      "returncode": 0,
+      "requests": 3834,
+      "rps": 638.43,
+      "p50_ms": 7.08,
+      "p95_ms": 45.87,
+      "p99_ms": 51.1,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "catalogo_c32",
+      "rota": "/produtos",
+      "conexoes": 32,
+      "cache": true,
+      "returncode": 0,
+      "requests": 4364,
+      "rps": 726.71,
+      "p50_ms": 36.02,
+      "p95_ms": 637.37,
+      "p99_ms": 1075.95,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "catalogo_c64",
+      "rota": "/produtos",
+      "conexoes": 64,
+      "cache": true,
+      "returncode": 0,
+      "requests": 4277,
+      "rps": 710.54,
+      "p50_ms": 77.43,
+      "p95_ms": 915.31,
+      "p99_ms": 1489.98,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "catalogo_c128",
+      "rota": "/produtos",
+      "conexoes": 128,
+      "cache": true,
+      "returncode": 0,
+      "requests": 4426,
+      "rps": 734.49,
+      "p50_ms": 146.04,
+      "p95_ms": 1142.21,
+      "p99_ms": 2025.93,
+      "erros_socket": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 6
+      },
+      "erros_http": 0
+    },
+    {
+      "caso": "catalogo_sem_cache_c1",
+      "rota": "/produtos",
+      "conexoes": 1,
+      "cache": false,
+      "returncode": 0,
+      "requests": 122,
+      "rps": 20.3,
+      "p50_ms": 39.91,
+      "p95_ms": 85.44,
+      "p99_ms": 89.38,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "catalogo_sem_cache_c16",
+      "rota": "/produtos",
+      "conexoes": 16,
+      "cache": false,
+      "returncode": 0,
+      "requests": 145,
+      "rps": 24.1,
+      "p50_ms": 634.02,
+      "p95_ms": 1117.95,
+      "p99_ms": 1831.73,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "painel_c1",
+      "rota": "/painel",
+      "conexoes": 1,
+      "cache": true,
+      "returncode": 0,
+      "requests": 8906,
+      "rps": 1484.01,
+      "p50_ms": 0.58,
+      "p95_ms": 1.84,
+      "p99_ms": 3.0,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "painel_c16",
+      "rota": "/painel",
+      "conexoes": 16,
+      "cache": true,
+      "returncode": 0,
+      "requests": 9992,
+      "rps": 1664.35,
+      "p50_ms": 9.19,
+      "p95_ms": 83.27,
+      "p99_ms": 871.53,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "relatorio_c1",
+      "rota": "/relatorios",
+      "conexoes": 1,
+      "cache": true,
+      "returncode": 0,
+      "requests": 8567,
+      "rps": 1427.74,
+      "p50_ms": 0.6,
+      "p95_ms": 1.92,
+      "p99_ms": 3.05,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "relatorio_c16",
+      "rota": "/relatorios",
+      "conexoes": 16,
+      "cache": true,
+      "returncode": 0,
+      "requests": 9567,
+      "rps": 1593.83,
+      "p50_ms": 9.64,
+      "p95_ms": 396.82,
+      "p99_ms": 922.42,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "escala",
+      "replicas": 1,
+      "conexoes_totais": 32,
+      "rps": 730.28,
+      "p99_pior_instancia_ms": 1089.52,
+      "instancias": [
+        {
+          "caso": "escala_1_web0",
+          "rota": "/produtos",
+          "conexoes": 32,
+          "cache": true,
+          "returncode": 0,
+          "requests": 4385,
+          "rps": 730.28,
+          "p50_ms": 36.09,
+          "p95_ms": 653.28,
+          "p99_ms": 1089.52,
+          "erros_socket": {},
+          "erros_http": 0
+        }
+      ]
+    },
+    {
+      "caso": "escala",
+      "replicas": 2,
+      "conexoes_totais": 32,
+      "rps": 1279.51,
+      "p99_pior_instancia_ms": 915.64,
+      "instancias": [
+        {
+          "caso": "escala_2_web0",
+          "rota": "/produtos",
+          "conexoes": 16,
+          "cache": true,
+          "returncode": 0,
+          "requests": 3928,
+          "rps": 654.07,
+          "p50_ms": 18.15,
+          "p95_ms": 231.64,
+          "p99_ms": 915.64,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "escala_2_web1",
+          "rota": "/produtos",
+          "conexoes": 16,
+          "cache": true,
+          "returncode": 0,
+          "requests": 3757,
+          "rps": 625.44,
+          "p50_ms": 18.22,
+          "p95_ms": 221.14,
+          "p99_ms": 913.02,
+          "erros_socket": {},
+          "erros_http": 0
+        }
+      ]
+    },
+    {
+      "caso": "escala",
+      "replicas": 4,
+      "conexoes_totais": 32,
+      "rps": 1813.44,
+      "p99_pior_instancia_ms": 123.68,
+      "instancias": [
+        {
+          "caso": "escala_4_web0",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "requests": 2833,
+          "rps": 471.59,
+          "p50_ms": 12.13,
+          "p95_ms": 52.76,
+          "p99_ms": 91.83,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "escala_4_web1",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "requests": 2844,
+          "rps": 473.52,
+          "p50_ms": 11.72,
+          "p95_ms": 53.0,
+          "p99_ms": 104.5,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "escala_4_web2",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "requests": 2636,
+          "rps": 438.91,
+          "p50_ms": 12.76,
+          "p95_ms": 54.49,
+          "p99_ms": 103.81,
+          "erros_socket": {},
+          "erros_http": 0
+        },
+        {
+          "caso": "escala_4_web3",
+          "rota": "/produtos",
+          "conexoes": 8,
+          "cache": true,
+          "returncode": 0,
+          "requests": 2580,
+          "rps": 429.42,
+          "p50_ms": 12.43,
+          "p95_ms": 53.99,
+          "p99_ms": 123.68,
+          "erros_socket": {},
+          "erros_http": 0
+        }
+      ]
+    },
+    {
+      "caso": "catalogo_c8_30s",
+      "rota": "/produtos",
+      "conexoes": 8,
+      "cache": true,
+      "returncode": 0,
+      "requests": 18850,
+      "rps": 627.96,
+      "p50_ms": 7.21,
+      "p95_ms": 45.9,
+      "p99_ms": 51.98,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "venda_c1",
+      "rota": "/caixa/vendas",
+      "conexoes": 1,
+      "requests": 281,
+      "vendas_confirmadas": 281,
+      "rps": 46.8,
+      "p50_ms": 20.57,
+      "p95_ms": 26.23,
+      "p99_ms": 31.36,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 281,
+        "estoque": -281,
+        "outbox": 281,
+        "auditoria": 281
+      },
+      "coerente": true
+    },
+    {
+      "caso": "venda_c8",
+      "rota": "/caixa/vendas",
+      "conexoes": 8,
+      "requests": 301,
+      "vendas_confirmadas": 301,
+      "rps": 48.71,
+      "p50_ms": 160.22,
+      "p95_ms": 196.27,
+      "p99_ms": 213.3,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 301,
+        "estoque": -301,
+        "outbox": 301,
+        "auditoria": 301
+      },
+      "coerente": true
+    },
+    {
+      "caso": "catalogo_misto_c8",
+      "rota": "/produtos",
+      "conexoes": 8,
+      "cache": true,
+      "returncode": 0,
+      "requests": 2272,
+      "rps": 378.23,
+      "p50_ms": 21.51,
+      "p95_ms": 81.56,
+      "p99_ms": 112.01,
+      "erros_socket": {},
+      "erros_http": 0,
+      "escritas_oferecidas_s": 5,
+      "vendas_confirmadas": 30,
+      "vendas_s": 4.99,
+      "vendas_p99_ms": 35.34,
+      "cache_delta": {
+        "acertos": 2250,
+        "faltas": 60,
+        "falhas": 0
+      }
+    }
+  ],
+  "falhas": [
+    {
+      "cenario": "redis_sem_resposta",
+      "primeiro": {
+        "status": 200,
+        "ms": 452.33
+      },
+      "seguintes": [
+        {
+          "status": 200,
+          "ms": 39.92
+        },
+        {
+          "status": 200,
+          "ms": 37.96
+        },
+        {
+          "status": 200,
+          "ms": 39.59
+        },
+        {
+          "status": 200,
+          "ms": 37.46
+        },
+        {
+          "status": 200,
+          "ms": 38.88
+        },
+        {
+          "status": 200,
+          "ms": 38.88
+        },
+        {
+          "status": 200,
+          "ms": 42.23
+        },
+        {
+          "status": 200,
+          "ms": 40.65
+        },
+        {
+          "status": 200,
+          "ms": 50.88
+        },
+        {
+          "status": 200,
+          "ms": 40.28
+        }
+      ],
+      "recuperacao": [
+        {
+          "status": 200,
+          "ms": 65.28
+        },
+        {
+          "status": 200,
+          "ms": 2.64
+        },
+        {
+          "status": 200,
+          "ms": 2.66
+        }
+      ]
+    },
+    {
+      "cenario": "postgres_restart",
+      "durante": {
+        "/health": {
+          "status": 503,
+          "ms": 6.16
+        },
+        "/ready": {
+          "status": 503,
+          "ms": 1.46
+        },
+        "/produtos": {
+          "status": 500,
+          "ms": 1.07
+        },
+        "/login": {
+          "status": 200,
+          "ms": 0.72
+        }
+      },
+      "recuperacao_total_ms": 10025.81,
+      "produtos_depois": {
+        "status": 200,
+        "ms": 66.11
+      }
+    },
+    {
+      "cenario": "lock_banco_4s",
+      "escrita": {
+        "status": 303,
+        "ms": 4002.27
+      },
+      "health_em_paralelo": {
+        "status": 200,
+        "ms": 3953.17
+      }
+    },
+    {
+      "cenario": "kafka_indisponivel",
+      "resposta": {
+        "status": 303,
+        "ms": 5103.53
+      },
+      "destino": "/pedidos?msg=sem-kafka",
+      "health_em_paralelo": {
+        "status": 200,
+        "ms": 4703.9
+      }
+    },
+    {
+      "cenario": "http_metodo_invalido",
+      "resposta": "HTTP/1.1 404 Not Found",
+      "ms": 0.9,
+      "depois": {
+        "status": 200,
+        "ms": 1.65
+      }
+    },
+    {
+      "cenario": "http_linha_invalida",
+      "resposta": "HTTP/1.1 400 Bad Request",
+      "ms": 0.53,
+      "depois": {
+        "status": 200,
+        "ms": 1.01
+      }
+    },
+    {
+      "cenario": "http_content_length_negativo",
+      "resposta": "HTTP/1.1 400 Bad Request",
+      "ms": 0.44,
+      "depois": {
+        "status": 200,
+        "ms": 0.93
+      }
+    },
+    {
+      "cenario": "http_header_acima_64k",
+      "resposta": "HTTP/1.1 400 Bad Request",
+      "ms": 0.65,
+      "depois": {
+        "status": 200,
+        "ms": 0.94
+      }
+    },
+    {
+      "cenario": "http_get_fragmentado",
+      "resposta": "HTTP/1.1 200 OK",
+      "depois": {
+        "status": 200,
+        "ms": 1.19
+      }
+    },
+    {
+      "cenario": "http_post_fragmentado",
+      "resposta": "HTTP/1.1 401 Unauthorized",
+      "depois": {
+        "status": 200,
+        "ms": 1.08
+      }
+    },
+    {
+      "cenario": "cliente_http_lento",
+      "durante": {
+        "status": 200,
+        "ms": 1.79
+      },
+      "depois": {
+        "status": 200,
+        "ms": 1.64
+      }
+    },
+    {
+      "cenario": "80_clientes_desconectam",
+      "depois": {
+        "status": 200,
+        "ms": 132.19
+      },
+      "estado": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 1720359,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-11T14:52:58.304914989Z",
+        "FinishedAt": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "cenario": "sigkill_durante_venda",
+      "resposta": {
+        "status": 0,
+        "ms": 67.18,
+        "erro": "RemoteDisconnected"
+      },
+      "antes": {
+        "vendas": 20000,
+        "itens": 20000,
+        "estoque": 100000,
+        "outbox": 0,
+        "auditoria": 3
+      },
+      "depois": {
+        "vendas": 20000,
+        "itens": 20000,
+        "estoque": 100000,
+        "outbox": 0,
+        "auditoria": 3
+      },
+      "rollback_completo": true,
+      "recuperacao_ms": 611.63
+    },
+    {
+      "cenario": "24_logins_8_clientes",
+      "rps": 37.73,
+      "p50_ms": 193.48,
+      "p99_ms": 251.61,
+      "status": {
+        "303": 24
+      }
+    },
+    {
+      "cenario": "sigterm_ocioso",
+      "ms": 174.43,
+      "estado": {
+        "Status": "exited",
+        "Running": false,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 0,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-11T14:53:02.494290401Z",
+        "FinishedAt": "2026-12-11T14:53:16.230541346Z"
+      }
+    }
+  ],
+  "memoria": [
+    {
+      "etiqueta": "apos_carga",
+      "containers": [
+        {
+          "BlockIO": "2.47MB / 65.5kB",
+          "CPUPerc": "0.05%",
+          "Container": "padaria-res-b33c2461-web-1",
+          "ID": "478da9bb6b89",
+          "MemPerc": "23.82%",
+          "MemUsage": "121.9MiB / 512MiB",
+          "Name": "padaria-res-b33c2461-web-1",
+          "NetIO": "1.51GB / 1.31GB",
+          "PIDs": "16"
+        },
+        {
+          "BlockIO": "0B / 49.2kB",
+          "CPUPerc": "0.05%",
+          "Container": "padaria-res-b33c2461-web-2",
+          "ID": "271a3514876f",
+          "MemPerc": "14.23%",
+          "MemUsage": "72.83MiB / 512MiB",
+          "Name": "padaria-res-b33c2461-web-2",
+          "NetIO": "11MB / 19.5MB",
+          "PIDs": "15"
+        }
+      ]
+    },
+    {
+      "etiqueta": "apos_escala",
+      "containers": [
+        {
+          "BlockIO": "2.47MB / 123kB",
+          "CPUPerc": "0.05%",
+          "Container": "padaria-res-b33c2461-web-1",
+          "ID": "478da9bb6b89",
+          "MemPerc": "22.38%",
+          "MemUsage": "114.6MiB / 512MiB",
+          "Name": "padaria-res-b33c2461-web-1",
+          "NetIO": "2.37GB / 2.07GB",
+          "PIDs": "16"
+        },
+        {
+          "BlockIO": "0B / 90.1kB",
+          "CPUPerc": "0.05%",
+          "Container": "padaria-res-b33c2461-web-2",
+          "ID": "271a3514876f",
+          "MemPerc": "14.23%",
+          "MemUsage": "72.83MiB / 512MiB",
+          "Name": "padaria-res-b33c2461-web-2",
+          "NetIO": "11MB / 19.5MB",
+          "PIDs": "15"
+        },
+        {
+          "BlockIO": "0B / 41kB",
+          "CPUPerc": "0.06%",
+          "Container": "padaria-res-b33c2461-web-3",
+          "ID": "651b9c14d3d9",
+          "MemPerc": "20.12%",
+          "MemUsage": "103MiB / 512MiB",
+          "Name": "padaria-res-b33c2461-web-3",
+          "NetIO": "514MB / 449MB",
+          "PIDs": "17"
+        },
+        {
+          "BlockIO": "0B / 32.8kB",
+          "CPUPerc": "0.05%",
+          "Container": "padaria-res-b33c2461-web-4",
+          "ID": "48230e1fbfcb",
+          "MemPerc": "18.04%",
+          "MemUsage": "92.35MiB / 512MiB",
+          "Name": "padaria-res-b33c2461-web-4",
+          "NetIO": "205MB / 179MB",
+          "PIDs": "17"
+        },
+        {
+          "BlockIO": "0B / 0B",
+          "CPUPerc": "0.05%",
+          "Container": "padaria-res-b33c2461-web-5",
+          "ID": "b2884a707c05",
+          "MemPerc": "18.99%",
+          "MemUsage": "97.25MiB / 512MiB",
+          "Name": "padaria-res-b33c2461-web-5",
+          "NetIO": "201MB / 176MB",
+          "PIDs": "17"
+        }
+      ]
+    },
+    {
+      "etiqueta": "antes_sustentada",
+      "containers": [
+        {
+          "BlockIO": "0B / 0B",
+          "CPUPerc": "0.06%",
+          "Container": "padaria-res-7be35ead-web-1",
+          "ID": "8cfcfa11a4b1",
+          "MemPerc": "18.68%",
+          "MemUsage": "95.65MiB / 512MiB",
+          "Name": "padaria-res-7be35ead-web-1",
+          "NetIO": "211kB / 360kB",
+          "PIDs": "17"
+        }
+      ]
+    },
+    {
+      "etiqueta": "depois_sustentada",
+      "containers": [
+        {
+          "BlockIO": "0B / 32.8kB",
+          "CPUPerc": "0.05%",
+          "Container": "padaria-res-7be35ead-web-1",
+          "ID": "8cfcfa11a4b1",
+          "MemPerc": "23.06%",
+          "MemUsage": "118.1MiB / 512MiB",
+          "Name": "padaria-res-7be35ead-web-1",
+          "NetIO": "1.46GB / 1.28GB",
+          "PIDs": "16"
+        }
+      ]
+    }
+  ],
+  "tentativas_descartadas": {
+    "resiliencia": [
+      {
+        "teste": "postgres_falha",
+        "erro": "Tempo de espera excedido"
+      },
+      {
+        "teste": "lock_lento",
+        "erro": "Tempo de espera excedido"
+      },
+      {
+        "teste": "morte_transacao",
+        "erro": ""
+      }
+    ],
+    "resiliencia-falhas": [
+      {
+        "teste": "morte_transacao",
+        "erro": "Tempo de espera excedido"
+      }
+    ]
+  },
+  "correcoes_roteiro": [
+    "volume persistente durante restart; tmpfs apagava a base",
+    "atualização da porta Docker efêmera após reiniciar web"
+  ],
+  "fontes_brutas": [
+    "target/resiliencia/resultados.json",
+    "target/resiliencia-falhas/resultados.json",
+    "target/resiliencia-escritas/resultados.json",
+    "target/resiliencia-misto/resultados.json"
+  ],
+  "correcao_conexoes": "O roteiro original não registrou o modo de conexão nem verificou o socket. A v0.0.4 já mantém HTTP/1.1 por padrão e o wrk não forçava close. As vendas Python antigas abriam uma conexão por operação. Consultar docs/keepalive.md para o comparativo explícito."
+}

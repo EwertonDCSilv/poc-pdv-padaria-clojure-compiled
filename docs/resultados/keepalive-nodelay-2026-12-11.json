@@ -1,0 +1,388 @@
+{
+  "inicio": "2026-12-11T12:19:57.370918-03:00",
+  "carga": [
+    {
+      "caso": "nodelay_catalogo_close",
+      "rota": "/produtos",
+      "conexoes": 8,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "close",
+      "requests": 3936,
+      "rps": 655.56,
+      "p50_ms": 11.17,
+      "p95_ms": 21.1,
+      "p99_ms": 28.36,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 3936,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "venda_c1",
+      "rota": "/caixa/vendas",
+      "conexoes": 1,
+      "conexao": "close",
+      "requests": 277,
+      "vendas_confirmadas": 277,
+      "rps": 46.13,
+      "p50_ms": 20.73,
+      "p95_ms": 28.2,
+      "p99_ms": 31.36,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 277,
+        "estoque": -277,
+        "outbox": 277,
+        "auditoria": 277
+      },
+      "coerente": true
+    },
+    {
+      "caso": "venda_c8",
+      "rota": "/caixa/vendas",
+      "conexoes": 8,
+      "conexao": "close",
+      "requests": 296,
+      "vendas_confirmadas": 296,
+      "rps": 48.19,
+      "p50_ms": 157.59,
+      "p95_ms": 214.27,
+      "p99_ms": 289.13,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 296,
+        "estoque": -296,
+        "outbox": 296,
+        "auditoria": 296
+      },
+      "coerente": true
+    },
+    {
+      "caso": "nodelay_catalogo_keep-alive",
+      "rota": "/produtos",
+      "conexoes": 8,
+      "cache": true,
+      "returncode": 0,
+      "conexao": "keep-alive",
+      "requests": 4309,
+      "rps": 717.36,
+      "p50_ms": 10.38,
+      "p95_ms": 19.81,
+      "p99_ms": 26.0,
+      "respostas_nao_200": 0,
+      "respostas_connection_close": 0,
+      "erros_socket": {},
+      "erros_http": 0
+    },
+    {
+      "caso": "venda_c1",
+      "rota": "/caixa/vendas",
+      "conexoes": 1,
+      "conexao": "keep-alive",
+      "requests": 293,
+      "vendas_confirmadas": 293,
+      "rps": 48.75,
+      "p50_ms": 19.46,
+      "p95_ms": 26.02,
+      "p99_ms": 31.59,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 293,
+        "estoque": -293,
+        "outbox": 293,
+        "auditoria": 293
+      },
+      "coerente": true
+    },
+    {
+      "caso": "venda_c8",
+      "rota": "/caixa/vendas",
+      "conexoes": 8,
+      "conexao": "keep-alive",
+      "requests": 303,
+      "vendas_confirmadas": 303,
+      "rps": 49.12,
+      "p50_ms": 154.8,
+      "p95_ms": 204.7,
+      "p99_ms": 225.23,
+      "erros_http": 0,
+      "delta_banco": {
+        "vendas": 303,
+        "estoque": -303,
+        "outbox": 303,
+        "auditoria": 303
+      },
+      "coerente": true
+    }
+  ],
+  "falhas": [
+    {
+      "cenario": "persistencia_comprovada",
+      "mesmo_socket": [
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 55398
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 55398
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 55398
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 55398
+        },
+        {
+          "rota": "/produtos",
+          "status": 200,
+          "porta_local": 55398
+        },
+        {
+          "rota": "/health",
+          "status": 200,
+          "porta_local": 55398
+        }
+      ],
+      "close": {
+        "requisicoes": 1,
+        "fechou_nas_respostas": [
+          1
+        ],
+        "eof": true
+      },
+      "http_1_0": {
+        "requisicoes": 1,
+        "fechou_nas_respostas": [
+          1
+        ],
+        "eof": true
+      },
+      "limite": {
+        "requisicoes": 1000,
+        "fechou_nas_respostas": [
+          1000
+        ],
+        "eof": true
+      }
+    }
+  ],
+  "amostras_memoria": [],
+  "erros_harness": [],
+  "ambiente": {
+    "kernel": "6.14.0-37-generic",
+    "cpu_logicas": 12,
+    "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           48 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  12\nOn-line CPU(s) list:                     0-11\nVendor ID:                               AuthenticAMD\nModel name:                              AMD Ryzen 5 8600G w/ Radeon 760M Graphics\nCPU family:                              25\nModel:                                   117\nThread(s) per core:                      2\nCore(s) per socket:                      6\nSocket(s):                               1\nStepping:                                2\nFrequency boost:                         enabled\nCPU(s) scaling MHz:                      89%\nCPU max MHz:                             5016.0000\nCPU min MHz:                             400.0000\nBogoMIPS:                                8699.49\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good amd_lbr_v2 nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpb cat_l3 cdp_l3 hw_pstate ssbd mba perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk avx512_bf16 clzero irperf xsaveerptr rdpru wbnoinvd cppc arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold avic vgif x2avic v_spec_ctrl vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid overflow_recov succor smca fsrm flush_l1d amd_lbr_pmc_freeze\nVirtualization:                          AMD-V\nL1d cache:                               192 KiB (6 instances)\nL1i cache:                               192 KiB (6 instances)\nL2 cache:                                6 MiB (6 instances)\nL3 cache:                                16 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-11\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Mitigation; Safe RET\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; STIBP always-on; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Mitigation; Clear CPU buffers\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace\n",
+    "memoria": "               total        used        free      shared  buff/cache   available\nMem:           31249       20018        2181        1685       11188       11231\nSwap:          20991        5564       15427\n",
+    "imagem": "sha256:896fc80e6c9afa4e3705006d34edcc43457492160d6a670a78756aed78e287f7",
+    "commit": "2e20a7daf90d55052950f247d5519ac11bf9ac23",
+    "duracao_por_caso_s": 6,
+    "limite_memoria_web_mib": 512,
+    "limite_cpu_web": "sem cota",
+    "socat_nodelay": true,
+    "base": {
+      "produtos": 500,
+      "vendas": 20000,
+      "itens_venda": 20000
+    },
+    "sha256_fontes": "ad766e2bbdb8597b2d53bd97ec58df8b09fdca541f4c67562a4610c3558a2918"
+  },
+  "recursos": [
+    {
+      "cenario": "nodelay_catalogo_close",
+      "duracao_s": 6.01,
+      "amostras": 14,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-6519dbe3-web-1",
+          "papel": "web",
+          "cpu_media_pct": 150.63,
+          "cpu_pico_pct": 169.7,
+          "ram_media_mib": 112.62,
+          "ram_pico_mib": 115.05,
+          "ram_cgroup_pico_mib": 115.08
+        },
+        {
+          "container": "padaria-res-6519dbe3-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 7.89,
+          "cpu_pico_pct": 8.63,
+          "ram_media_mib": 36.32,
+          "ram_pico_mib": 36.55,
+          "ram_cgroup_pico_mib": 105.78
+        },
+        {
+          "container": "padaria-res-6519dbe3-redis",
+          "papel": "redis",
+          "cpu_media_pct": 3.4,
+          "cpu_pico_pct": 3.66,
+          "ram_media_mib": 3.93,
+          "ram_pico_mib": 4.11,
+          "ram_cgroup_pico_mib": 4.11
+        }
+      ],
+      "cpu_total_media_pct": 161.92,
+      "ram_total_media_mib": 152.88,
+      "ram_total_pico_mib": 155.45,
+      "trabalho": {
+        "caso": "nodelay_catalogo_close",
+        "rota": "/produtos",
+        "conexoes": 8,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "close",
+        "requests": 3936,
+        "rps": 655.56,
+        "p50_ms": 11.17,
+        "p95_ms": 21.1,
+        "p99_ms": 28.36,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 3936,
+        "erros_socket": {},
+        "erros_http": 0
+      }
+    },
+    {
+      "cenario": "nodelay_vendas_close",
+      "duracao_s": 12.39,
+      "amostras": 26,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-6519dbe3-web-1",
+          "papel": "web",
+          "cpu_media_pct": 94.14,
+          "cpu_pico_pct": 108.36,
+          "ram_media_mib": 115.97,
+          "ram_pico_mib": 118.49,
+          "ram_cgroup_pico_mib": 118.52
+        },
+        {
+          "container": "padaria-res-6519dbe3-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 9.07,
+          "cpu_pico_pct": 17.01,
+          "ram_media_mib": 37.78,
+          "ram_pico_mib": 40.06,
+          "ram_cgroup_pico_mib": 110.35
+        },
+        {
+          "container": "padaria-res-6519dbe3-redis",
+          "papel": "redis",
+          "cpu_media_pct": 0.24,
+          "cpu_pico_pct": 0.26,
+          "ram_media_mib": 3.74,
+          "ram_pico_mib": 3.92,
+          "ram_cgroup_pico_mib": 3.92
+        }
+      ],
+      "cpu_total_media_pct": 103.46,
+      "ram_total_media_mib": 157.48,
+      "ram_total_pico_mib": 159.66,
+      "trabalho": null
+    },
+    {
+      "cenario": "nodelay_catalogo_keep-alive",
+      "duracao_s": 6.01,
+      "amostras": 14,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-6519dbe3-web-1",
+          "papel": "web",
+          "cpu_media_pct": 104.85,
+          "cpu_pico_pct": 126.55,
+          "ram_media_mib": 115.37,
+          "ram_pico_mib": 116.08,
+          "ram_cgroup_pico_mib": 116.11
+        },
+        {
+          "container": "padaria-res-6519dbe3-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 7.55,
+          "cpu_pico_pct": 8.23,
+          "ram_media_mib": 39.43,
+          "ram_pico_mib": 39.43,
+          "ram_cgroup_pico_mib": 109.72
+        },
+        {
+          "container": "padaria-res-6519dbe3-redis",
+          "papel": "redis",
+          "cpu_media_pct": 3.24,
+          "cpu_pico_pct": 3.54,
+          "ram_media_mib": 3.86,
+          "ram_pico_mib": 4.14,
+          "ram_cgroup_pico_mib": 4.14
+        }
+      ],
+      "cpu_total_media_pct": 115.64,
+      "ram_total_media_mib": 158.66,
+      "ram_total_pico_mib": 159.31,
+      "trabalho": {
+        "caso": "nodelay_catalogo_keep-alive",
+        "rota": "/produtos",
+        "conexoes": 8,
+        "cache": true,
+        "returncode": 0,
+        "conexao": "keep-alive",
+        "requests": 4309,
+        "rps": 717.36,
+        "p50_ms": 10.38,
+        "p95_ms": 19.81,
+        "p99_ms": 26.0,
+        "respostas_nao_200": 0,
+        "respostas_connection_close": 0,
+        "erros_socket": {},
+        "erros_http": 0
+      }
+    },
+    {
+      "cenario": "nodelay_vendas_keep-alive",
+      "duracao_s": 12.4,
+      "amostras": 26,
+      "intervalo_alvo_s": 0.5,
+      "containers": [
+        {
+          "container": "padaria-res-6519dbe3-web-1",
+          "papel": "web",
+          "cpu_media_pct": 90.75,
+          "cpu_pico_pct": 109.48,
+          "ram_media_mib": 112.57,
+          "ram_pico_mib": 121.24,
+          "ram_cgroup_pico_mib": 121.27
+        },
+        {
+          "container": "padaria-res-6519dbe3-pg",
+          "papel": "postgres",
+          "cpu_media_pct": 9.31,
+          "cpu_pico_pct": 30.09,
+          "ram_media_mib": 40.1,
+          "ram_pico_mib": 43.6,
+          "ram_cgroup_pico_mib": 114.66
+        },
+        {
+          "container": "padaria-res-6519dbe3-redis",
+          "papel": "redis",
+          "cpu_media_pct": 0.24,
+          "cpu_pico_pct": 0.27,
+          "ram_media_mib": 3.74,
+          "ram_pico_mib": 3.93,
+          "ram_cgroup_pico_mib": 3.93
+        }
+      ],
+      "cpu_total_media_pct": 100.3,
+      "ram_total_media_mib": 156.4,
+      "ram_total_pico_mib": 164.79,
+      "trabalho": null
+    }
+  ],
+  "fim": "2026-12-11T12:20:39.560178-03:00"
+}

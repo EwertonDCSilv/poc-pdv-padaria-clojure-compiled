@@ -13,7 +13,7 @@
 # fim. Não é SIGINT: um job em background de um shell não interativo começa
 # com SIGINT ignorado, e um wrapper (scripts/em-container/) não poderia
 # capturá-lo.
-# Não rode junto com um `make worker`: os dois entram no mesmo consumer group.
+# O grupo do smoke é próprio; pode coexistir com o worker normal.
 # WEB, WORKER, SIMULADOR e TAREFAS podem ser os links de scripts/em-container/
 # (`make docker-smoke`), que rodam cada binário num container.
 set -euo pipefail
@@ -33,6 +33,7 @@ log="${tmp}/web.log"
 adm="${tmp}/admin.cookies"
 atd="${tmp}/atendente.cookies"
 falhas=0
+export KAFKA_GROUP="${SMOKE_KAFKA_GROUP:-padaria-smoke-$$}"
 
 PORT="${port}" "${web}" >"${log}" 2>&1 &
 web_pid=$!
@@ -180,7 +181,7 @@ antes="$(ultimo_pedido)"
 esperar "simular publica no Kafka" "303 /pedidos?msg=simulado" "$(req "${atd}" POST /pedidos/simular)"
 "${sim}" 1 --invalido >/dev/null
 WORKER_MAX_CICLOS="${SMOKE_WORKER_CICLOS:-6}" "${worker}" >"${tmp}/worker.log" 2>&1
-esperar "worker gravou o pedido" 1 "$(pelo_menos_um "$(grep -c 'gravado id' "${tmp}/worker.log")")"
+esperar "worker processou o pedido (novo ou idempotente)" 1 "$(pelo_menos_um "$(grep -Ec 'gravado id|já gravado, ignorado' "${tmp}/worker.log")")"
 esperar "malformada foi para a DLQ" 1 "$(pelo_menos_um "$(grep -c 'mensagem inválida' "${tmp}/worker.log")")"
 pedido="$(ultimo_pedido)"
 esperar "pedido novo no painel" 1 "$([[ -n "${pedido}" && "${pedido}" != "${antes}" ]] && echo 1 || echo 0)"
@@ -332,7 +333,7 @@ esperar "atendente não vê auditoria" 403 "$(codigo "${atd}" GET /auditoria)"
 esperar "troca de senha confere a atual" 422 "$(codigo "${atd}" POST /conta/senha 'atual=errada&nova=12345678&confirmacao=12345678')"
 
 echo "== tarefas (outbox -> Kafka + e-mail)"
-TAREFAS_MAX_CICLOS=1 TAREFAS_DIARIAS=nao "${tarefas}" >"${tmp}/tarefas.log" 2>&1
+TAREFAS_MAX_CICLOS="${SMOKE_TAREFAS_CICLOS:-3}" TAREFAS_INTERVALO_S=1 TAREFAS_DIARIAS=nao "${tarefas}" >"${tmp}/tarefas.log" 2>&1
 esperar "lembrete da véspera enfileirado" 1 "$(grep -c "lembrete da encomenda ${enc} " "${tmp}/tarefas.log")"
 esperar "outbox entregue" 0 "$(json "${adm}" /painel '.dados.outbox.pendentes')"
 emails="$(curl -s "${mailpit}/search?query=to:${cliente_email}" | jq -r '[.messages[].Subject] | sort | join("|")')"

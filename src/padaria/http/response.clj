@@ -1,7 +1,7 @@
 ;; padaria.http.response — construtores de resposta para o servidor nativo.
 ;;
 ;; Uma resposta é {:status int :headers {keyword string} :body string}; o
-;; servidor nativo calcula content-length e fecha a conexão.
+;; servidor nativo calcula content-length e decide a persistência HTTP/1.1.
 (ns padaria.http.response
   (:require [clojure.string :as str]
             [padaria.json :as json]))

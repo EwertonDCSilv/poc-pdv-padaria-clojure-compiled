@@ -10,6 +10,7 @@
 ;; como string (NUMERIC, TIMESTAMPTZ, ...), para não vazar handles
 ;; BigDecimal/Timestamp para cima.
 (ns padaria.db.postgres
+  (:require [padaria.cache :as cache])
   (:import (java.sql DriverManager SQLException)))
 
 (def ^:private tipos-inteiros
@@ -28,6 +29,7 @@
   {:url (:db-url config)
    :user (:db-user config)
    :password (:db-password config)
+   :cache (cache/criar config)
    :conexao (atom nil)})
 
 (defn- conectar!
@@ -48,6 +50,7 @@
 (defn fechar!
   "Fecha a conexão aberta, se houver. Idempotente."
   [db]
+  (cache/fechar! (:cache db))
   (when-let [conn @(:conexao db)]
     (reset! (:conexao db) nil)
     (.close conn)))
@@ -110,7 +113,7 @@
   Exceções SQL propagam como exceções Java capturáveis."
   ([db sql] (consultar db sql []))
   ([db sql params]
-   (let [ps (preparar (conexao! db) sql params)]
+   (let [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)]
      (try
        (let [rs (.executeQuery ps)]
          (try
@@ -123,10 +126,29 @@
   [db sql params]
   (first (consultar db sql params)))
 
+(defn versao-cache
+  "Snapshot MVCC: muda quando escritas começam/terminam, inclusive em outro
+  processo. Não usa MAX(id), que perderia commits fora de ordem. O início
+  do servidor separa reinícios/restaurações do PostgreSQL."
+  [db]
+  (consultar-um db (str "SELECT pg_current_snapshot()::text AS snapshot,"
+                        " pg_postmaster_start_time()::text AS inicio, current_database() AS banco") []))
+
+(defn com-cache
+  "Cache ao lado da consulta. Transações sempre leem o banco; chaves incluem
+  identidade do banco e snapshot. Escritas (web, worker, tarefas ou SQL)
+  tornam as versões anteriores inacessíveis após o commit."
+  ([db chave ttl f] (com-cache db chave ttl f (fn [_] true)))
+  ([db chave ttl f guardar?]
+   (if (or (:tx-conexao db) (not (cache/ativo? (:cache db))))
+     (f)
+     (cache/buscar! (:cache db) [(:url db) (:user db) chave]
+                    (versao-cache db) ttl f guardar?))))
+
 (defn executar!
   "Executa o comando `sql` (INSERT/UPDATE/DELETE) e devolve as linhas afetadas."
   [db sql params]
-  (let [ps (preparar (conexao! db) sql params)]
+  (let [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)]
     (try
       (.executeUpdate ps)
       (finally (.close ps)))))
@@ -135,27 +157,30 @@
   "Executa `sql` com várias instruções separadas por ';' (DDL de migração).
   Usa Statement simples: PreparedStatement não aceita múltiplos comandos."
   [db sql]
-  (let [st (.createStatement (conexao! db))]
+  (let [st (.createStatement (or (:tx-conexao db) (conexao! db)))]
     (try
       (.execute st sql)
       (finally (.close st)))))
 
 (defn transacao
   "Executa (f db) numa transação JDBC: commit no sucesso, rollback e
-  relançamento em qualquer exceção. Seguro porque o processo é single-thread
-  e o descritor tem uma única conexão."
+  relançamento em qualquer exceção. Chamadas internas participam da transação
+  externa (sem commit próprio). A conexão fica fixa: uma falha nunca reconecta
+  no meio da operação. O descritor é usado por um processo single-thread."
   [db f]
-  (let [conn (conexao! db)]
-    (.setAutoCommit conn false)
-    (try
-      (let [resultado (f db)]
-        (.commit conn)
-        resultado)
-      (catch Throwable e
-        (.rollback conn)
-        (throw e))
-      (finally
-        (.setAutoCommit conn true)))))
+  (if (:tx-conexao db)
+    (f db)
+    (let [conn (conexao! db)]
+      (.setAutoCommit conn false)
+      (try
+        (let [resultado (f (assoc db :tx-conexao conn))]
+          (.commit conn)
+          resultado)
+        (catch Throwable e
+          (.rollback conn)
+          (throw e))
+        (finally
+          (.setAutoCommit conn true))))))
 
 (defn violacao-unicidade?
   "Verdadeiro se `e` é uma SQLException de chave única (SQLSTATE 23505)."

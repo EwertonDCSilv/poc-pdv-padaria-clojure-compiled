@@ -41,6 +41,10 @@
                (str/split-lines csv))))
 
 (defn- testar-cache []
+  (let [k (cache/chave "teste" [:produtos "pão"] "1")]
+    (verificar "chave Redis SHA-256 é determinística e limitada" [70 true false]
+               [(count k) (= k (cache/chave "teste" [:produtos "pão"] "1"))
+                (= k (cache/chave "teste" [:produtos "pão"] "2"))]))
   (let [r1 (cache/consultar {} :k 1000 500 (fn [] :v1))
         r2 (cache/consultar (:cache r1) :k 1400 500 (fn [] :v2))
         r3 (cache/consultar (:cache r1) :k 1500 500 (fn [] :v3))]

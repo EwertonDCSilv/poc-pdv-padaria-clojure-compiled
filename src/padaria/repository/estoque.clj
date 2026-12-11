@@ -60,7 +60,7 @@
   produtos estornados."
   [db referencia tipo usuario-id motivo]
   (let [liquidos (pg/consultar db (str "SELECT produto_id, SUM(quantidade) AS liquido FROM movimentos_estoque"
-                                       " WHERE referencia = ? GROUP BY produto_id HAVING SUM(quantidade) < 0")
+                                       " WHERE referencia = ? GROUP BY produto_id HAVING SUM(quantidade) < 0 ORDER BY produto_id")
                                [referencia])]
     (doseq [{:keys [produto_id liquido]} liquidos]
       (movimentar! db {:produto-id produto_id :quantidade (- liquido) :tipo tipo
