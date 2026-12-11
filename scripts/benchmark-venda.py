@@ -58,8 +58,8 @@ class Comparacao(Ensaio):
         assert self.http(web, "/caixa/abrir", "fundo=0")["status"] == 303
 
     def verificacoes(self, webs):
-        cp = ":".join("/app/lib/" + l.split()[0].rsplit("/", 1)[-1] + ".jar"
-                      for l in (RAIZ / "deps.txt").read_text().splitlines()
+        cp = ":".join("/app/lib/" + l.split()[0].rsplit("/", 1)[-1]
+                      for l in (RAIZ / "deps.lock").read_text().splitlines()
                       if l.strip() and not l.lstrip().startswith("#"))
         test = self.docker("exec", "-e", "CLJN_JVM_CLASSPATH=" + cp,
                            webs[1]["nome"], "/selection-test")

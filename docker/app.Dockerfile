@@ -10,6 +10,14 @@
 # A ponte --jvm-interop carrega $JAVA_HOME/lib/server/libjvm.so, que a base já
 # define.
 ARG JRE_IMAGEM=eclipse-temurin:21-jre@sha256:deee19a121792ea973a52def16ed7c845f981a594df0d6a2720023b0d1ea256b
+FROM ${JRE_IMAGEM} AS dependencias
+COPY deps.lock /deps.lock
+COPY lib/*.jar /candidatos/
+RUN mkdir /jars \
+ && awk 'NF && $1 !~ /^#/ {n=split($1,p,"/"); print $2 "  /candidatos/" p[n]}' /deps.lock > /checksums \
+ && sha256sum -c /checksums \
+ && while read -r soma jar; do cp "$jar" /jars/; done < /checksums
+
 FROM ${JRE_IMAGEM}
 
 # socat: o servidor HTTP do runtime só escuta em 127.0.0.1 (LIMITACOES.md,
@@ -27,8 +35,8 @@ ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=America/Sao_Paulo
 
 # O web lê frontend/dist relativo ao diretório de trabalho.
 WORKDIR /app
-COPY deps.txt /app/
-COPY lib/*.jar /app/lib/
+COPY deps.lock /app/
+COPY --from=dependencias /jars/ /app/lib/
 COPY frontend/dist/ /app/frontend/dist/
 COPY docker/app-entrypoint.sh /app/
 COPY target/padaria target/padaria-worker target/padaria-tarefas target/ifood-sim /app/bin/

@@ -18,11 +18,11 @@ esac
 
 # O binário grava o classpath absoluto do build (lib/ do checkout no host).
 # Aqui os mesmos jars ficam em /app/lib, e CLJN_JVM_CLASSPATH substitui o
-# caminho gravado. A lista vem de deps.txt, na mesma ordem do build: lib/ pode
+# caminho gravado. A lista vem de deps.lock, na mesma ordem do build: lib/ pode
 # ter jars de versões antigas, que não entram.
 if [[ -z "${CLJN_JVM_CLASSPATH:-}" ]]; then
-  CLJN_JVM_CLASSPATH="$(grep -vE '^[[:space:]]*(#|$)' /app/deps.txt |
-    while read -r caminho _; do printf '/app/lib/%s.jar\n' "${caminho##*/}"; done | paste -sd: -)"
+  CLJN_JVM_CLASSPATH="$(grep -vE '^[[:space:]]*(#|$)' /app/deps.lock |
+    while read -r caminho _; do printf '/app/lib/%s\n' "${caminho##*/}"; done | paste -sd: -)"
   export CLJN_JVM_CLASSPATH
 fi
 

@@ -43,12 +43,13 @@ KAFKA_GRUPOS := docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-group
 TOPICOS := ifood.pedidos ifood.pedidos.dlq padaria.pedidos.status padaria.vendas padaria.encomendas
 N ?= 1
 
-.PHONY: help deps up down reset psql topics compilador build run worker tarefas sim sim-invalido \
+.PHONY: help deps deps-lock up down reset psql topics compilador build run worker tarefas sim sim-invalido \
         test smoke check interop-probes clean frontend frontend-dev \
         imagem docker-up docker-down docker-logs docker-sim docker-smoke cache-test venda-selection-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
 
 help:
-	@echo "make deps            baixa os jars de deps.txt (confere SHA-1)"
+	@echo "make deps            instala os jars do deps.lock (confere SHA-256)"
+	@echo "make deps-lock       resolve o POM em Docker e atualiza o lock"
 	@echo "make up              sobe PostgreSQL, Redis, Kafka e Mailpit e cria os tópicos"
 	@echo "make down            para todos os containers, inclusive os da aplicação (mantém os dados)"
 	@echo "make reset           apaga os volumes, recria banco e tópicos"
@@ -83,8 +84,12 @@ help:
 	@echo "make docker-smoke    o smoke com cada binário num container descartável"
 
 deps: $(DEPS)
+	scripts/deps.sh
 
-$(DEPS): deps.txt scripts/deps.sh
+deps-lock:
+	scripts/deps.sh --lock
+
+$(DEPS): deps.lock deps/pom.xml scripts/deps.sh
 	scripts/deps.sh
 	touch $@
 

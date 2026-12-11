@@ -292,8 +292,13 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 | Interface | React 19 + CSS responsivo, compilados em arquivos estáticos com esbuild |
 
 As bibliotecas Java rodam numa JVM que o binário carrega na primeira chamada
-Java, pela ponte `build --jvm-interop`. Os jars estão listados com SHA-1 em
-`deps.txt`.
+Java, pela ponte `build --jvm-interop`. O Maven resolve as dependências
+diretas de `deps/pom.xml` e as transitivas em um container com Java 21.
+`deps.lock` fixa o classpath e o SHA-256 de cada jar. O build no host e a
+imagem da aplicação usam esse mesmo lock.
+
+Ao alterar o POM, rode `make deps-lock` para regenerar o lock, revise o diff
+e rode `make deps` para instalar as dependências verificadas em `lib/`.
 
 ## Requisitos
 
@@ -345,7 +350,7 @@ docker pull ghcr.io/ewertondcsilv/clojure-compiler:edge  # versão mais recente 
 git clone https://github.com/EwertonDCSilv/poc-pdv-padaria-clojure-compiled.git
 cd poc-pdv-padaria-clojure-compiled
 
-make deps        # baixa os jars para lib/ e confere o SHA-1
+make deps        # instala os jars em lib/ e confere o SHA-256
 make up          # PostgreSQL (5544), Redis (6380), Kafka (9094) e Mailpit (8025), mais os tópicos
 make run         # painel em http://127.0.0.1:8080
 ```
@@ -850,8 +855,8 @@ docs/assets/               marca do compilador e referência da sua origem
 ```
 
 `target/`, `lib/`, `frontend/dist/` e `node_modules/` são gerados localmente e
-ficam fora do Git. Código, esquema SQL, `deps.txt` e `package-lock.json` são
-versionados para permitir reconstruir o projeto.
+ficam fora do Git. Código, esquema SQL, `deps/pom.xml`, `deps.lock` e
+`package-lock.json` são versionados para permitir reconstruir o projeto.
 
 A marca do compilador acima reproduz o cabeçalho da página oficial; sua origem
 está registrada em [docs/assets/README.md](docs/assets/README.md).

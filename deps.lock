@@ -1,0 +1,31 @@
+# Gerado por make deps-lock. SHA-256 por jar do classpath.
+# pom-sha256 9632be4a199335b36806c11f0f5bf541ff3173718c22ab42b4aca5d594523307
+br/com/caelum/stella/caelum-stella-core/2.2.2/caelum-stella-core-2.2.2.jar c7af8fe67c6172dbf2dd47dee35c93f7efb2b09514948dc13f8498c70072a0af
+com/fasterxml/jackson/core/jackson-annotations/2.23/jackson-annotations-2.23.jar e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c
+com/fasterxml/jackson/core/jackson-core/2.23.0/jackson-core-2.23.0.jar 449798beb4c4ec26de9cc25b39ca2198036883fb905ca968cbef7136d19a25d9
+com/fasterxml/jackson/core/jackson-databind/2.23.0/jackson-databind-2.23.0.jar abd1edd2736c764da03fe6cb7a9de70d48dd0a198aed131604c564bff62f9cc1
+com/github/luben/zstd-jni/1.5.6-4/zstd-jni-1.5.6-4.jar 793ca8734aa15687e7e64564eab8b6ae9ee2720eae27aa663074682144b1c386
+com/google/code/gson/gson/2.15.0/gson-2.15.0.jar 96d3dd843dc2911de01cdabcd50064cb9e860353102a0a78c96fd833d396fc7d
+com/google/errorprone/error_prone_annotations/2.50.0/error_prone_annotations-2.50.0.jar 4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a
+com/google/zxing/core/3.5.4/core-3.5.4.jar 71de5d89341b5fcf5dd89da7f44e84d825d0e084cdf3ec77c9abe26b0f0ceb13
+com/sun/istack/istack-commons-runtime/3.0.8/istack-commons-runtime-3.0.8.jar 4ffabb06be454a05e4398e20c77fa2b6308d4b88dfbef7ca30a76b5b7d5505ef
+com/sun/xml/fastinfoset/FastInfoset/1.2.16/FastInfoset-1.2.16.jar 056f3a1e144409f21ed16afc26805f58e9a21f3fce1543c42d400719d250c511
+jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3.jar 01b176d718a169263e78290691fc479977186bcc6b333487325084d6586f4627
+jakarta/mail/jakarta.mail-api/2.1.3/jakarta.mail-api-2.1.3.jar 8051b58d75f982f9a5b963b3765426e824b2a64865ef0af17205e455b98db05c
+jakarta/xml/bind/jakarta.xml.bind-api/2.3.2/jakarta.xml.bind-api-2.3.2.jar 69156304079bdeed9fc0ae3b39389f19b3cc4ba4443bc80508995394ead742ea
+org/apache/commons/commons-pool2/2.13.1/commons-pool2-2.13.1.jar f77a5060d6936a9144023584232f9de3f2248f1abfe156e9d31795f18770674f
+org/apache/kafka/kafka-clients/3.9.0/kafka-clients-3.9.0.jar 15c1e137f2c2c94398e27abc4060a03b6bde10bf9fac15e8f70c02320b202f18
+org/checkerframework/checker-qual/3.55.1/checker-qual-3.55.1.jar 857658c8bdcbff794949a8d9922f88d63ee3751c203c7cd7d21ea97f9e745288
+org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2.jar 6dd3bcffc22bce83b07376a0e2e094e4964a3195d4118fb43e380ef35436cc1e
+org/eclipse/angus/angus-mail/2.0.3/angus-mail-2.0.3.jar 6b5b6fc2ba633c53733d829c56cae51d343fb1eadee3e17b8eea01a49edc72d3
+org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.jar e6e0a1e89fb6ff786279e6a0082d5cef52dc2ebe67053d041800737652b4fd1b
+org/glassfish/jaxb/txw2/2.3.2/txw2-2.3.2.jar 4a6a9f483388d461b81aa9a28c685b8b74c0597993bf1884b04eddbca95f48fe
+org/json/json/20260814/json-20260814.jar 7dd2de1533e766e2b6c07d8194da85145ad313a167a4760050f5c9b6839604fe
+org/jvnet/staxex/stax-ex/1.8.1/stax-ex-1.8.1.jar 20522549056e9e50aa35ef0b445a2e47a53d06be0b0a9467d704e2483ffb049a
+org/lz4/lz4-java/1.8.0/lz4-java-1.8.0.jar d74a3334fb35195009b338a951f918203d6bbca3d1d359033dc33edd1cadc9ef
+org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar 9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881
+org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0
+org/slf4j/slf4j-nop/1.7.36/slf4j-nop-1.7.36.jar c214958b07816cb4412b30c7bdbd4308ffdc6ba2a83767b8f3a9229cbd9274d6
+org/xerial/snappy/snappy-java/1.1.10.5/snappy-java-1.1.10.5.jar 0f3f1857ed33116583f480b4df5c0218836c47bfbc9c6221c0d73f356decf37b
+redis/clients/authentication/redis-authx-core/0.2.0/redis-authx-core-0.2.0.jar 67875cfeb9ff9e8325045b9ac81d709eb6267b475cb8273fdb9139563458056d
+redis/clients/jedis/8.1.0/jedis-8.1.0.jar 1d34b694a2481caf9187cb09635b5c639f023893ee66fca8638155a373205196

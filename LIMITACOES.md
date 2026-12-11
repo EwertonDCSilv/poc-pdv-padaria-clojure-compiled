@@ -243,7 +243,7 @@ O Makefile ainda exporta `LC_NUMERIC=C.UTF-8`.
   `CLJN_JVM_CLASSPATH` na execução, que substitui o classpath gravado. A
   imagem da aplicação (`docker/app.Dockerfile`) usa o segundo caminho: o
   ponto de entrada aponta `CLJN_JVM_CLASSPATH` para os jars de `/app/lib`, na ordem de
-  `deps.txt`: versões antigas que continuem em `lib/` ficam de fora.
+  `deps.lock`: versões antigas que continuem em `lib/` ficam de fora.
 - O build da ponte exige um JDK (`javac` para a classe da ponte e os headers
   JNI), e a execução exige `JAVA_HOME` para localizar `libjvm`. O binário é
   nativo, mas cada processo que faz uma chamada Java carrega uma JVM inteira.
