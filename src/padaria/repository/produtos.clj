@@ -26,6 +26,22 @@
   (pg/com-cache db [:produtos :buscar id] 30000
                 #(pg/consultar-um db (str colunas " WHERE id = ?") [id])))
 
+(defn buscar-ids
+  "Produtos dos `ids` pedidos, sem repetição e em ordem de id. Lê o banco
+  diretamente, inclusive dentro da transação da venda. Lista vazia não faz
+  SQL; lotes de até 500 parâmetros limitam o tamanho de cada consulta."
+  [db ids]
+  (loop [restantes (sort (distinct ids))
+         encontrados []]
+    (if (empty? restantes)
+      encontrados
+      (let [lote (vec (take 500 restantes))
+            linhas (pg/consultar db
+                                 (str colunas " WHERE id IN ("
+                                      (str/join "," (repeat (count lote) "?")) ") ORDER BY id")
+                                 lote)]
+        (recur (drop 500 restantes) (into encontrados linhas))))))
+
 (defn criar!
   "Insere `produto` validado com o estoque inicial lançado como entrada no
   livro, numa transação. Devolve o id gerado."

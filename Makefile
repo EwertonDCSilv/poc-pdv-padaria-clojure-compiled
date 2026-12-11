@@ -30,6 +30,7 @@ SIM := $(CURDIR)/target/ifood-sim
 TAREFAS := $(CURDIR)/target/padaria-tarefas
 UNIT := $(CURDIR)/target/unit-test
 CACHE_TEST := $(CURDIR)/target/cache-test
+VENDA_SELECTION_TEST := $(CURDIR)/target/venda-selection-test
 SOURCES := $(shell find src -name '*.clj')
 TESTS := $(shell find test -name '*.clj')
 
@@ -44,7 +45,7 @@ N ?= 1
 
 .PHONY: help deps up down reset psql topics compilador build run worker tarefas sim sim-invalido \
         test smoke check interop-probes clean frontend frontend-dev \
-        imagem docker-up docker-down docker-logs docker-sim docker-smoke cache-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
+        imagem docker-up docker-down docker-logs docker-sim docker-smoke cache-test venda-selection-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
 
 help:
 	@echo "make deps            baixa os jars de deps.txt (confere SHA-1)"
@@ -64,6 +65,7 @@ help:
 	@echo "make sim-invalido    publica uma mensagem malformada (vai para a DLQ)"
 	@echo "make test            testes unitários (JVM, sem banco nem Kafka)"
 	@echo "make cache-test      integração Redis + PostgreSQL: TTL, invalidação, rollback e locks"
+	@echo "make venda-selection-test seleção JDBC do carrinho e equivalência da validação (tabela temporária)"
 	@echo "make cache-http-smoke cache entre duas instâncias e corrida venda/fechamento"
 	@echo "make resiliencia     carga HTTP e falhas numa stack Docker descartável (exige wrk)"
 	@echo "make keepalive       compara Connection: keep-alive e close com prova de socket, CPU e RAM"
@@ -162,6 +164,12 @@ $(CACHE_TEST): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
 cache-test: $(CACHE_TEST)
 	$(CACHE_TEST)
 
+$(VENDA_SELECTION_TEST): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
+	$(call compilar,test/padaria/venda_selection_integration.clj,$@,--source-path test)
+
+venda-selection-test: $(VENDA_SELECTION_TEST)
+	$(VENDA_SELECTION_TEST)
+
 cache-http-smoke: build
 	python3 scripts/cache-http-smoke.py
 
@@ -177,7 +185,7 @@ keepalive: imagem
 smoke: build
 	scripts/smoke.sh $(WEB) $(WORKER) $(SIM) $(TAREFAS)
 
-check: test cache-test cache-http-smoke smoke
+check: test cache-test venda-selection-test cache-http-smoke smoke
 
 # ---- Aplicação em containers. Os binários continuam vindo de `make build`
 # (imagem do compilador); docker/app.Dockerfile os empacota com um JRE 21.

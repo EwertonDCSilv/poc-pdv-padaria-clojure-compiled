@@ -216,7 +216,8 @@
        (let [req (assoc req :db tx)
              form (:form req)]
          (if-let [c (aberto req)]
-           (let [catalogo (into {} (map (juxt :id identity) (produtos/listar tx "")))
+           (let [ids (keys (venda/quantidades form))
+                 catalogo (into {} (map (juxt :id identity) (produtos/buscar-ids tx ids)))
                  r (venda/montar form catalogo (assoc (agora) :promocoes (promocoes/ativas tx)))]
              (if-let [v (:venda r)]
                (resp/redirecionar (str "/caixa/vendas/" (registrar-venda! req c v) "?msg=registrada"))
