@@ -4,6 +4,13 @@
 ;; exceção. Erros de compilação não chegam aqui: o runner os registra por arquivo.
 (ns sonda)
 
+(defn conferir
+  "Devolve o valor observado ou lança uma exceção se ele divergir do esperado."
+  [esperado observado]
+  (when-not (= esperado observado)
+    (throw (ex-info "resultado inesperado" {:esperado esperado :observado observado})))
+  observado)
+
 (defn- descrever
   [e]
   (if (map? e)

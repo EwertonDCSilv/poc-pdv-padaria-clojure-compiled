@@ -515,6 +515,7 @@ make docker-cache-http-smoke # cache e concorrência entre duas instâncias em c
 make resiliencia    # carga HTTP, escala e falhas em uma stack descartável (Docker + Python 3 + wrk)
 make keepalive      # keep-alive vs close, reuso do socket, CPU, RAM e vendas
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
+make interop-fase0  # HikariCP, Flyway, Micrometer e OpenTelemetry (Docker + Python 3)
 ```
 
 `make test` dispensa PostgreSQL e Kafka, mas usa a JVM do host nas chamadas Java.
@@ -527,6 +528,12 @@ próprio `padaria-tarefas`. O worker usa um grupo Kafka exclusivo do smoke
 Ele recusa rodar com as tarefas do perfil `app` ativas para não disputar a
 entrega da outbox com o processo do teste. O worker normal pode continuar ativo.
 Para rodar só os testes do front: `npm --prefix frontend test`.
+
+`make interop-fase0` compila quatro sondas nativas, sobe um PostgreSQL
+descartável e cria um receptor OTLP HTTP em loopback. Cada execução guarda
+os logs em `target/interop-fase0/exec.*/`. O POM e o lock próprios em
+`interop/probes/fase0/` mantêm os jars de teste fora da aplicação.
+`make interop-fase0-lock` atualiza esse lock após mudanças no POM.
 
 As medições de vazão, latência, escala e falhas estão em
 [Capacidade e resiliência HTTP](docs/capacidade.md), com resultados e limites

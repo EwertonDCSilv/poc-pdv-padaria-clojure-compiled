@@ -6,6 +6,17 @@ raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 lock="${raiz}/deps.lock"
 pom="${raiz}/deps/pom.xml"
 lib="${raiz}/lib"
+comando_lock="make deps-lock"
+case "${PADARIA_DEPS_PERFIL:-app}" in
+  app) ;;
+  fase0)
+    lock="${raiz}/interop/probes/fase0/deps.lock"
+    pom="${raiz}/interop/probes/fase0/pom.xml"
+    lib="${raiz}/target/interop-fase0/lib"
+    comando_lock="make interop-fase0-lock"
+    ;;
+  *) echo "perfil de dependências inválido" >&2; exit 2 ;;
+esac
 maven="maven:3.9-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
 
 entradas() {
@@ -17,7 +28,7 @@ hash_pom() {
 }
 
 gerar_lock() {
-  printf '# Gerado por make deps-lock. SHA-256 por jar do classpath.\n'
+  printf '# Gerado por %s. SHA-256 por jar do classpath.\n' "$comando_lock"
   printf '# pom-sha256 %s\n' "$(hash_pom)"
   (
     cd "$temporario/repositorio"
@@ -50,7 +61,7 @@ esac
 
 if [[ "${1:-}" != --lock ]]; then
   if ! grep -Fxq "# pom-sha256 $(hash_pom)" "$lock"; then
-    echo "deps.lock difere do POM. Execute make deps-lock e revise as mudanças." >&2
+    echo "deps.lock difere do POM. Execute $comando_lock e revise as mudanças." >&2
     exit 1
   fi
   if (

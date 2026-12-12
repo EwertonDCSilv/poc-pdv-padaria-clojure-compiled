@@ -44,7 +44,7 @@ TOPICOS := ifood.pedidos ifood.pedidos.dlq padaria.pedidos.status padaria.vendas
 N ?= 1
 
 .PHONY: help deps deps-lock up down reset psql topics compilador build run worker tarefas sim sim-invalido \
-        test smoke check interop-probes clean frontend frontend-dev \
+        test smoke check interop-probes interop-fase0 interop-fase0-lock clean frontend frontend-dev \
         imagem docker-up docker-down docker-logs docker-sim docker-smoke cache-test venda-selection-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
 
 help:
@@ -73,6 +73,7 @@ help:
 	@echo "make smoke           ponta a ponta: HTTP + login + Kafka + worker + banco"
 	@echo "make check           test + smoke"
 	@echo "make interop-probes  sondas dos limites da interop Java (target/interop/)"
+	@echo "make interop-fase0   sonda HikariCP, Flyway, Micrometer e OpenTelemetry"
 	@echo ""
 	@echo "Aplicação em containers (perfil app do docker-compose.yml):"
 	@echo "make imagem          compila os binários e monta a imagem randon-cljn-app"
@@ -225,6 +226,12 @@ docker-smoke: imagem
 
 interop-probes: $(DEPS)
 	CLJN=$(CLJN) scripts/interop-probes.sh
+
+interop-fase0:
+	CLJN=$(CLJN) scripts/interop-fase0.sh
+
+interop-fase0-lock:
+	PADARIA_DEPS_PERFIL=fase0 scripts/deps.sh --lock
 
 clean:
 	rm -rf target
