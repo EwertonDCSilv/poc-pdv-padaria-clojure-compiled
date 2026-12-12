@@ -54,11 +54,12 @@ esperar() {
   fi
 }
 
-# req COOKIES MÉTODO CAMINHO [DADOS] -> "código destino" (destino sem a base)
+# req COOKIES MÉTODO CAMINHO [DADOS] [TRACEPARENT] -> código e destino sem a base
 req() {
   local jar="$1" metodo="$2" caminho="$3"
   local args=(-s -o /dev/null -w '%{http_code} %{redirect_url}' -b "${jar}" -c "${jar}" -X "${metodo}")
   [[ $# -ge 4 ]] && args+=(--data "$4")
+  [[ $# -ge 5 ]] && args+=(-H "traceparent: $5")
   curl "${args[@]}" "${base}${caminho}" | sed "s#${base}##; s/ $//"
 }
 
@@ -112,6 +113,15 @@ ultimo_pedido() { # vazio quando ainda não há pedidos (banco novo)
 echo "== acesso e sessão"
 : >"${adm}"
 esperar "health público" 200 "$(codigo "${adm}" GET /health)"
+trace="1234567890abcdef1234567890abcdef"
+trace_resposta="$(curl -fsS -D - -o /dev/null \
+  -H "traceparent: 00-${trace}-1234567890abcdef-01" "${base}/health?q=sonda_privada" |
+  awk 'tolower($1) == "x-trace-id:" {gsub(/\r/, "", $2); print $2}')"
+esperar "resposta ecoa trace ID W3C" "$trace" "$trace_resposta"
+esperar "log JSON correlaciona HTTP sem query string" true \
+  "$(jq -Rsr --arg id "$trace" 'split("\n") | map(try fromjson catch empty) |
+    any(.evento == "http.resposta" and .trace_id == $id and .caminho == "/health" and
+        .status == 200 and (.duracao_us >= 0))' "$log")"
 esperar "sem sessão vai para o login" "303 /login?proximo=%2Fprodutos%2F1" "$(req "${adm}" GET /produtos/1)"
 esperar "página de login" 200 "$(codigo "${adm}" GET /login)"
 esperar "login fornece dados para o React" 1 \
@@ -211,9 +221,26 @@ else
   echo "aviso caixa já estava aberto: o fechamento não será testado"
 fi
 esperar "só um caixa aberto" "303 /caixa?msg=ja-aberto" "$(req "${atd}" POST /caixa/abrir 'fundo=50')"
-r="$(req "${atd}" POST /caixa/vendas "q_${produto}=3&forma=dinheiro&recebido=10")"
+trace_venda="abcdef0123456789abcdef0123456789"
+r="$(req "${atd}" POST /caixa/vendas "q_${produto}=3&forma=dinheiro&recebido=10" \
+  "00-${trace_venda}-1234567890abcdef-01")"
 dinheiro="$(id_do_destino "${r}")"
 esperar "venda em dinheiro" "303 /caixa/vendas/${dinheiro}?msg=registrada" "${r}"
+if [[ -n "${PADARIA_TEMPO_URL:-}" ]]; then
+  trace_achado=false
+  for _ in $(seq 1 30); do
+    if curl -fsS --max-time 2 "${PADARIA_TEMPO_URL}/api/traces/${trace_venda}" 2>/dev/null |
+      jq -e '[(.batches // .resourceSpans)[]?.scopeSpans[]?.spans[]?] as $spans
+             | any($spans[]; .name == "HTTP POST" and
+                 (.spanId as $id | any($spans[];
+                   .name == "postgresql update" and .parentSpanId == $id)))' >/dev/null; then
+      trace_achado=true
+      break
+    fi
+    sleep 1
+  done
+  esperar "Tempo recebeu trace da venda com span JDBC filho" true "$trace_achado"
+fi
 esperar "total e troco com BigDecimal" "PAGA 7.50 2.50" \
   "$(json "${atd}" "/caixa/vendas/${dinheiro}" '.dados.venda | "\(.status) \(.total) \(.troco)"')"
 esperar "venda baixa o estoque pelo livro" "7 venda -3" \

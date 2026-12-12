@@ -8,7 +8,8 @@
 ;; Cada requisição roteada é medida em padaria.metricas (rota, método, status
 ;; e duração), exposta em /metrics no formato do Prometheus.
 (ns padaria.routes
-  (:require [padaria.cache :as cache]
+  (:require [clojure.string :as str]
+            [padaria.cache :as cache]
             [padaria.controller.caixa :as caixa]
             [padaria.controller.encomendas :as encomendas]
             [padaria.controller.gestao :as gestao]
@@ -162,14 +163,37 @@
     [(despachar req casada) (router/rotulo (:padrao casada))]
     [(resp/pagina req 404 "nao-encontrado" {} #(view/nao-encontrado (:usuario req))) "nao_encontrada"]))
 
+(defn- api? [uri]
+  (or (= uri "/api") (str/starts-with? uri "/api/")))
+
 (defn handler
   "Handler HTTP da aplicação. `ctx`: {:db :eventos :config}. Mede cada
   requisição respondida (as que lançam viram 500 no servidor, sem métrica)."
   [ctx]
-  (fn [req]
-    (let [inicio (metricas/agora-us)
-          req (request/enriquecer (merge req ctx))
-          req (assoc req :usuario (usuario-logado req))
-          [res rota] (atender req)]
-      (metricas/observar! rota (name (:method req)) (:status res) (- (metricas/agora-us) inicio))
-      res)))
+  (let [somente-api (= "true" (System/getenv "PADARIA_API_ONLY"))]
+    (fn [req]
+      (let [inicio (metricas/agora-us)
+            req (request/enriquecer (merge req ctx))
+            uri (:uri req)
+            api (api? uri)
+            req (if api
+                  (-> req
+                      (assoc :uri (if (= uri "/api") "/" (subs uri 4)))
+                      (assoc-in [:headers :accept] "application/json"))
+                  req)
+            [res rota] (cond
+                         (and somente-api (not api)
+                              (not (contains? #{"/health" "/ready" "/metrics"} uri)))
+                         [(resp/pagina (assoc-in req [:headers :accept] "application/json")
+                                       404 "nao-encontrado" {} nil) "nao_encontrada"]
+                         (:json-invalido? req)
+                         [(resp/pagina (assoc-in req [:headers :accept] "application/json")
+                                       400 "requisicao-invalida" {:mensagem "Corpo JSON inválido."} nil)
+                          "requisicao_invalida"]
+                         :else (atender (assoc req :usuario (usuario-logado req))))
+            destino (get-in res [:headers :location])
+            res (if (and api destino (str/starts-with? destino "/"))
+                  (assoc-in res [:headers :location] (str "/api" destino))
+                  res)]
+        (metricas/observar! rota (name (:method req)) (:status res) (- (metricas/agora-us) inicio))
+        res))))

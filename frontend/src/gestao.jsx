@@ -11,7 +11,10 @@ function ListaEncomendas({ itens, vazio }) {
 
 export function Painel({ dados: d, usuario }) {
   const i = d.indicadores;
-  return <><Heading title={`Hoje é ${d.hoje_texto}`}>O dia da padaria num relance: vendas, pedidos, encomendas e o que precisa repor.</Heading>
+  return <><section className="resumo-operacao">
+      <div><span className="resumo-data">{d.hoje_texto}</span><h1>Visão geral</h1><p>{d.caixa ? `Caixa aberto · ${d.caixa.terminal || 'Balcão'}` : 'Caixa fechado no seu terminal'}</p></div>
+      <div className="resumo-acoes"><a className="btn sec" href="/encomendas/nova">Nova encomenda</a><a className="btn" href="/caixa">{d.caixa ? 'Acessar PDV' : 'Abrir caixa'}</a></div>
+    </section>
     <Stats items={[['Vendido hoje', moeda(i.faturamento), 'Balcão + iFood'], ['Vendas no balcão', d.balcao.vendas, `Ticket médio ${moeda(i.ticket_medio)}`], ['Pedidos iFood', d.ifood.pedidos, `${d.pedidos_em_andamento} em andamento`]]}/>
     <div className="two-columns">
       <div>
@@ -41,7 +44,7 @@ export function Relatorios({ dados: d }) {
   return <><Heading title="Relatórios">Vendas de {d.de.split('-').reverse().join('/')} a {d.ate.split('-').reverse().join('/')}.</Heading>
     <div className="toolbar-plain"><form method="get" action="/relatorios" className="acoes"><input type="date" name="de" aria-label="De" defaultValue={d.de}/><input type="date" name="ate" aria-label="Até" defaultValue={d.ate}/><button className="btn sec" type="submit">Filtrar</button>
       <a className="btn sec" href={periodo(1)}>Hoje</a><a className="btn sec" href={periodo(7)}>7 dias</a><a className="btn sec" href={periodo(30)}>30 dias</a>
-      <a className="btn sec" href={`/relatorios/vendas.csv?de=${d.de}&ate=${d.ate}`} download>Exportar CSV</a></form>
+      <a className="btn sec" href={`/api/relatorios/vendas.csv?de=${d.de}&ate=${d.ate}`} download>Exportar CSV</a></form>
       <form method="post" action="/relatorios/resumo"><button className="btn" type="submit">Enviar resumo de hoje por e-mail</button></form></div>
     <Stats items={[['Faturamento', moeda(i.faturamento), 'Balcão + iFood'], ['Ticket médio no balcão', moeda(i.ticket_medio), `${b.vendas} vendas`], ['iFood', moeda(d.ifood.faturamento), `${d.ifood.pedidos} pedidos · ticket ${moeda(i.ticket_medio_ifood)}`]]}/>
     <Stats items={[['Descontos concedidos', moeda(b.descontos), 'No balcão'], ['Cancelamentos', b.canceladas, moeda(b.valor_cancelado)], ['Perdas de estoque', `${d.perdas.unidades} un.`, `${moeda(d.perdas.valor)} a preço de venda`]]}/>

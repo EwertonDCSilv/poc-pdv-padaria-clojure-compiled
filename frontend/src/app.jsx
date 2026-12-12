@@ -25,20 +25,24 @@ function Icon({ name, ...props }) {
 }
 
 function Brand() {
-  return <a className="brand" href="/painel"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">GESTÃO DO SEU DIA</span></span></a>;
+  return <a className="brand" href="/painel"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">Ponto de venda</span></span></a>;
 }
 
 function Sidebar({ user, open, busy }) {
   const links = [['/painel', 'home', 'Painel'], ['/caixa', 'register', 'Caixa (PDV)'], ['/produtos', 'products', 'Produtos'], ['/encomendas', 'cake', 'Encomendas'], ['/pedidos', 'orders', 'Pedidos iFood']];
-  if (user.role === 'admin') links.push(['/relatorios', 'chart', 'Relatórios'], ['/promocoes', 'tag', 'Promoções'], ['/lojas', 'store', 'Lojas'], ['/usuarios', 'users', 'Usuários'], ['/auditoria', 'shield', 'Auditoria']);
+  const grupos = [
+    ['Operação', links],
+    ...(user.role === 'admin' ? [['Gestão', [['/relatorios', 'chart', 'Relatórios'], ['/promocoes', 'tag', 'Promoções'], ['/lojas', 'store', 'Lojas'], ['/usuarios', 'users', 'Usuários'], ['/auditoria', 'shield', 'Auditoria']]]] : []),
+  ];
   return <aside className={`sidebar ${open ? 'is-open' : ''}`} id="navigation">
     <Brand/>
-    <p className="nav-label">ESPAÇO DE TRABALHO</p>
-    <nav aria-label="Menu principal">{links.map(([href, icon, label]) => {
-      const active = location.pathname === href || location.pathname.startsWith(`${href}/`);
-      return <a key={href} href={href} className={`nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}><Icon name={icon}/>{label}{active && <span className="nav-dot"/>}</a>;
-    })}</nav>
-    <div className="sidebar-note"><Icon name="bread"/><strong>Tudo em seu lugar.</strong><p>Mais tempo para cuidar do que sai do forno.</p></div>
+    <nav aria-label="Menu principal">{grupos.map(([grupo, itens]) => <section key={grupo} aria-label={grupo}>
+      <p className="nav-label">{grupo}</p>
+      {itens.map(([href, icon, label]) => {
+        const active = location.pathname === href || location.pathname.startsWith(`${href}/`);
+        return <a key={href} href={href} className={`nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}><Icon name={icon}/>{label}</a>;
+      })}
+    </section>)}</nav>
     <div className="user-profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><a className="profile-link" href="/conta" title="Minha conta"><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Administrador' : 'Atendente'} · minha conta</small></a><form method="post" action="/logout"><button className="icon-button" type="submit" aria-label="Sair da conta" title="Sair da conta" disabled={busy}><Icon name="logout"/></button></form></div>
   </aside>;
 }
@@ -93,6 +97,15 @@ function App() {
   }, [version]);
 
   useEffect(() => {
+    if (!open) return;
+    const dismiss = event => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [open]);
+
+  useEffect(() => {
     const every = { pedidos: 5000, painel: 30000 }[page?.pagina];
     if (!every) return;
     const current = page.pagina;
@@ -142,16 +155,17 @@ function App() {
   const user = page?.usuario && { name: page.usuario.nome, role: page.usuario.papel, place: page.usuario.terminal && `${page.usuario.loja} · ${page.usuario.terminal}` };
 
   if (!user) return <div className="login-layout" onClick={navigate} onSubmit={submit}>
-    <section className="login-story"><Brand/><div><span className="eyebrow">FEITO PARA O SEU DIA A DIA</span><h1>Uma boa gestão.<br/>Um novo dia.</h1><p>Caixa, estoque, encomendas e pedidos.<br/>Sua padaria toda no mesmo lugar.</p><div className="bread-art"><Icon name="bread" width="170" height="170"/></div></div><small>Do primeiro café ao último pedido.</small></section>
-    <section className="login-panel"><div className="login-card"><span className="eyebrow">BEM-VINDO DE VOLTA</span>{content}<p className="login-footnote">Acesse com sua conta da padaria.</p></div></section>
+    <section className="login-story"><Brand/><div className="login-context"><h1>Painel da padaria</h1><p>Caixa, estoque e encomendas.</p></div></section>
+    <section className="login-panel"><div className="login-card">{content}</div></section>
   </div>;
 
   return <div className="app-layout" onClick={navigate} onSubmit={submit}>
     <a className="skip-link" href="#page-content">Pular para o conteúdo</a>
+    {open && <button type="button" className="nav-backdrop" aria-label="Fechar menu lateral" onClick={() => setOpen(false)}/>}
     <Sidebar user={user} open={open} busy={busy}/>
     <div className="workspace">
-      <header className="topbar"><div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}><Icon name="menu"/></button><span>Painel da padaria</span><span className="breadcrumb-slash">/</span><strong>{titleOf(page)}</strong></div><span className="workspace-label">{user.place || 'Sua operação, mais simples'}</span></header>
-      <div className="page-wrap"><div className="page-intro"><span className="eyebrow">DIA A DIA DA PADARIA</span><span className="intro-rule"/></div>{content}<footer className="app-footer"><span>Padaria <span className="footer-dot">·</span> Gestão com cuidado</span><span>Feito para facilitar seu dia.</span></footer></div>
+      <header className="topbar"><div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}><Icon name="menu"/></button><strong>{titleOf(page)}</strong></div>{user.place && <span className="workspace-label"><Icon name="store" width="16" height="16"/>{user.place}</span>}</header>
+      <div className="page-wrap">{content}</div>
     </div>
   </div>;
 }

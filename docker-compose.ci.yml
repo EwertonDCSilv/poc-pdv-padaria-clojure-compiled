@@ -1,0 +1,13 @@
+# Usar com projeto Compose descartável. Nenhum serviço de teste publica porta.
+services:
+  redis:
+    ports: !reset []
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+  kafka:
+    container_name: !reset null
+    ports: !reset []
+  mailpit:
+    container_name: !reset null
+    ports: !reset []

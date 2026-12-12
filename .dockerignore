@@ -1,11 +1,36 @@
-# Contexto da imagem da aplicação (docker/app.Dockerfile): só o que ela copia.
-# A imagem do compilador é construída sem contexto e não usa este arquivo.
+# Envie fontes e manifests. Artefatos locais são gerados dentro do build.
 *
 !deps.lock
+!deps/
+!deps/pom.xml
+!docker/
+!docker/*.Dockerfile
 !docker/app-entrypoint.sh
-!frontend/dist/
-!lib/*.jar
-!target/padaria
-!target/padaria-worker
-!target/padaria-tarefas
-!target/ifood-sim
+!docker/frontend.conf
+!docker/compilar-app.sh
+!docker/resolver-deps.sh
+!frontend/
+frontend/*
+!frontend/index.html
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/src/
+!frontend/src/**
+!frontend/test/
+!frontend/test/**
+!scripts/
+!scripts/smoke.sh
+!scripts/smoke-api.sh
+!scripts/cache-http-smoke.py
+!scripts/ci-container.sh
+!scripts/interop-fase0.sh
+!interop/
+!interop/sonda.clj
+!interop/probes/
+interop/probes/*
+!interop/probes/fase0/
+!interop/probes/fase0/**
+!src/
+!src/**
+!test/
+!test/**

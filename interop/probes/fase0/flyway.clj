@@ -8,6 +8,13 @@
 (def usuario "padaria")
 (def senha "padaria")
 
+(defn preparar []
+  (with-open [c (DriverManager/getConnection url usuario senha)
+              sql (.createStatement c)]
+    (.execute sql "CREATE SCHEMA sonda_flyway")
+    (.execute sql "CREATE TABLE sonda_flyway.exemplo (id integer PRIMARY KEY)")
+    (.execute sql "INSERT INTO sonda_flyway.exemplo VALUES (1)")))
+
 (caso "Flyway aplica V5 sobre baseline V4 e migra uma única vez"
       #(let [props (doto (Properties.)
                      (.setProperty "flyway.url" url)
@@ -18,6 +25,7 @@
                      (.setProperty "flyway.baselineOnMigrate" "true")
                      (.setProperty "flyway.baselineVersion" "4"))
              flyway (.load (.configuration (Flyway/configure) props))]
+         (preparar)
          (.migrate flyway)
          (.migrate flyway)
          (with-open [c (DriverManager/getConnection url usuario senha)

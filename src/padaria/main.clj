@@ -7,7 +7,8 @@
             [padaria.eventos :as eventos]
             [padaria.http.server :as server]
             [padaria.repository.usuarios :as usuarios]
-            [padaria.routes :as routes]))
+            [padaria.routes :as routes]
+            [padaria.trace :as trace]))
 
 (defn- garantir-admin!
   "Cria o administrador inicial (ADMIN_EMAIL/ADMIN_SENHA) quando não há
@@ -32,9 +33,14 @@
           (println "migrações aplicadas:" (str/join ", " novas))
           (flush)))
       (garantir-admin! db cfg)
+      (trace/iniciar! (System/getenv "PADARIA_OTLP_URL"))
       (server/iniciar! (:porta cfg) (routes/handler {:db db :eventos ev :config cfg}))
       (finally
-        (eventos/fechar! ev)
-        (pg/fechar! db)))))
+        (try
+          (trace/fechar!)
+          (finally
+            (try
+              (eventos/fechar! ev)
+              (finally (pg/fechar! db)))))))))
 
 (-main)

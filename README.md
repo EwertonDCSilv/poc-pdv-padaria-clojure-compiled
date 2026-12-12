@@ -38,7 +38,7 @@ externa de build, fornecida pelo projeto acima.
 > **A aplicação também roda em containers.** `make docker-up` sobe o
 > painel, o worker e as tarefas em containers, junto com PostgreSQL, Kafka e
 > Mailpit, sem Java no host. O painel abre em http://127.0.0.1:8080, e o smoke
-> completo passa com cada binário num container (`make docker-smoke`). Veja
+> completo passa em uma stack isolada de containers (`make docker-smoke`). Veja
 > [Rodar em containers](#rodar-em-containers).
 
 [Telas](#telas-do-sistema) · [Começar](#como-rodar) · [Containers](#rodar-em-containers) ·
@@ -302,17 +302,13 @@ e rode `make deps` para instalar as dependências verificadas em `lib/`.
 
 ## Requisitos
 
-- Linux amd64. Para executar os binários no host, glibc 2.34 ou mais nova;
-  em containers, a glibc é a da imagem.
-- Docker com Compose v2. Ele sobe PostgreSQL, Kafka e Mailpit e também roda o
-  compilador. A primeira compilação baixa a imagem do compilador e a do JDK
-  e monta a imagem local `padaria-compilador` (cerca de 620 MB). O modo
-  container monta também a imagem `randon-cljn-app` (cerca de 340 MB).
-- Java 21 (JDK ou JRE) só para executar os binários no host: eles carregam a
-  `libjvm` de `JAVA_HOME`, que o Makefile deduz do `java` no `PATH`. Em
-  containers, o JRE vem na imagem.
-- `curl`, `make` e `jq` (usado pelo smoke).
-- Node.js 20+ e npm para compilar o front.
+O fluxo `make docker-up`, `make ci` e `make interop-fase0` usa Linux amd64,
+Docker com Compose v2.24.4 ou mais recente e `make`. Node.js, Maven, Java,
+Python, curl e jq usados nesse fluxo vêm das imagens.
+
+O modo host (`make run`, `make test` e `make check`) usa glibc 2.34 ou
+mais nova, Java 21, Node.js 20+ com npm e, nos smokes locais, curl, jq e
+Python 3. A ponte localiza a JVM por `JAVA_HOME`.
 
 ### Compilador
 
@@ -404,29 +400,19 @@ o servidor entrega esses arquivos em `/assets/`. Node só é necessário no buil
 
 ### Rodar em containers
 
-Os mesmos binários também rodam em containers, sem Java no host. A imagem
-`randon-cljn-app` (`docker/app.Dockerfile`) empacota o que `make build` gera,
-sobre o JRE 21 do Eclipse Temurin:
-
-- os binários de `target/`;
-- os jars de `lib/`;
-- o front de `frontend/dist/`.
+A imagem `randon-cljn-app` é gerada a partir das fontes. O Node compila o
+frontend, o Maven resolve e verifica os jars do lock e o `clojure-native`
+compila os quatro binários sem rede. O estágio final usa o JRE 21.
 
 Web, worker e tarefas são serviços do perfil `app` do `docker-compose.yml`.
-Sem esse perfil, `make up` continua subindo só a infraestrutura.
+Sem esse perfil, `make up` sobe só a infraestrutura.
 
 ```bash
-make deps
-make docker-up       # compila, monta a imagem e sobe tudo; painel em http://127.0.0.1:8080
+make docker-up       # constrói a imagem e sobe o PDV em http://127.0.0.1:8080
 make docker-sim N=5  # publica pedidos simulados a partir de um container
 make docker-logs     # acompanha os logs de web, worker e tarefas
-make docker-down     # para a aplicação e mantém PostgreSQL, Kafka e Mailpit
-make down            # para tudo
+make docker-down     # para a aplicação e mantém a infraestrutura
 ```
-
-O build não muda: o compilador roda na imagem do GHCR ([Compilador](#compilador)),
-e o front é gerado com o Node do host. Depois disso, nada da aplicação roda no
-host.
 
 - **Porta.** O servidor HTTP do runtime só escuta em `127.0.0.1`. Dentro do
   container, o web escuta em `127.0.0.1:8081`, e um `socat` iniciado pelo
@@ -438,9 +424,8 @@ host.
   `mailpit:1025` na rede do Compose, com o mesmo banco do modo host. As outras
   variáveis de [Configuração](#configuração) entram pelo `environment` do
   serviço, por exemplo num `docker-compose.override.yml`.
-- **Classpath.** O binário guarda o classpath do build, com caminhos do host.
-  O ponto de entrada (`docker/app-entrypoint.sh`) define `CLJN_JVM_CLASSPATH`
-  com os jars de `/app/lib`.
+- **Classpath.** O build grava os caminhos de `/app/lib`. O ponto de entrada
+  monta `CLJN_JVM_CLASSPATH` na ordem de `deps.lock`.
 - **Ordem de subida.** Worker e tarefas esperam o web ficar saudável, porque é
   ele que aplica as migrações. Os tópicos são criados pelo `make up`.
 - **Encerramento.** No `docker stop`, o web fecha o banco e o produtor Kafka e
@@ -510,12 +495,13 @@ make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, promoções, CP
                     # terminais, estoque, encomendas, relatórios, /ready, /metrics,
                     # bloqueio de login, Kafka, worker, outbox, e-mail (Mailpit) e banco
 make check          # test + cache-test + cache-http-smoke + smoke
-make docker-smoke   # o mesmo smoke, com cada binário num container descartável
+make ci             # build e testes em containers com infraestrutura descartável
+make docker-smoke   # apenas o smoke nessa mesma stack isolada
 make docker-cache-http-smoke # cache e concorrência entre duas instâncias em containers
 make resiliencia    # carga HTTP, escala e falhas em uma stack descartável (Docker + Python 3 + wrk)
 make keepalive      # keep-alive vs close, reuso do socket, CPU, RAM e vendas
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
-make interop-fase0  # HikariCP, Flyway, Micrometer e OpenTelemetry (Docker + Python 3)
+make interop-fase0  # sondas HikariCP, Flyway, Micrometer e OpenTelemetry em containers
 ```
 
 `make test` dispensa PostgreSQL e Kafka, mas usa a JVM do host nas chamadas Java.
@@ -523,17 +509,16 @@ make interop-fase0  # HikariCP, Flyway, Micrometer e OpenTelemetry (Docker + Pyt
 próprio `padaria-tarefas`. O worker usa um grupo Kafka exclusivo do smoke
 (`SMOKE_KAFKA_GROUP` permite defini-lo). O smoke também exige `jq`.
 
-`make docker-smoke` monta a imagem e passa ao smoke os links de
-`scripts/em-container/`, que executam cada binário com `docker compose run`.
-Ele recusa rodar com as tarefas do perfil `app` ativas para não disputar a
-entrega da outbox com o processo do teste. O worker normal pode continuar ativo.
-Para rodar só os testes do front: `npm --prefix frontend test`.
+`make ci` sobe PostgreSQL, Redis, Kafka e Mailpit em um projeto Compose
+descartável. A suíte executa os testes do frontend, os unitários nativos,
+as integrações JDBC e Redis e os dois smokes HTTP em containers. O projeto
+não publica portas e usa banco e tópicos próprios. Para validar só um
+smoke, use `make docker-smoke` ou `make docker-cache-http-smoke`.
 
-`make interop-fase0` compila quatro sondas nativas, sobe um PostgreSQL
-descartável e cria um receptor OTLP HTTP em loopback. Cada execução guarda
-os logs em `target/interop-fase0/exec.*/`. O POM e o lock próprios em
-`interop/probes/fase0/` mantêm os jars de teste fora da aplicação.
-`make interop-fase0-lock` atualiza esse lock após mudanças no POM.
+`make interop-fase0` compila e executa quatro sondas em uma imagem de teste,
+com um PostgreSQL descartável e um receptor OTLP HTTP em loopback dentro
+do container. O POM e o lock em `interop/probes/fase0/` mantêm os jars das
+sondas fora da aplicação. `make interop-fase0-lock` atualiza esse lock.
 
 As medições de vazão, latência, escala e falhas estão em
 [Capacidade e resiliência HTTP](docs/capacidade.md), com resultados e limites
@@ -542,6 +527,25 @@ do ambiente de teste.
 A imagem v0.0.4 já oferece keep-alive HTTP/1.1 por padrão. O
 [comparativo de conexões persistentes](docs/keepalive.md) comprova o reuso do
 socket e mede explicitamente `Connection: keep-alive` e `Connection: close`.
+
+O web emite uma linha JSON por resposta com `trace_id`, status, método,
+caminho sem query string e duração do handler. Se o cliente envia um
+`traceparent` W3C válido, o log reutiliza o ID do trace. Toda resposta HTTP
+processada pelo handler devolve o ID de correlação em `X-Trace-Id`.
+
+### Observabilidade em Docker
+
+`make obs-up` sobe a aplicação com o perfil `obs`. O Grafana abre em
+`http://127.0.0.1:3000`; use `GRAFANA_PORTA` para escolher outra porta.
+O web envia spans HTTP e JDBC por OTLP HTTP ao Collector. No Grafana,
+consulte o ID de `X-Trace-Id` na fonte Tempo. A configuração de
+desenvolvimento usa o Grafana LGTM com dados persistidos em volume.
+[Documentação do Grafana LGTM](https://grafana.com/docs/opentelemetry/docker-lgtm/)
+
+`make obs-smoke` roda em uma stack Docker isolada e consulta o Tempo para
+conferir o span HTTP e o span JDBC filho de uma venda. A stack padrão
+mantém o SDK desativado até que `PADARIA_OTLP_URL` receba a URL completa
+do endpoint `/v1/traces`.
 
 ## Configuração
 

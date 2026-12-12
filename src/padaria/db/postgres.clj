@@ -10,7 +10,8 @@
 ;; como string (NUMERIC, TIMESTAMPTZ, ...), para não vazar handles
 ;; BigDecimal/Timestamp para cima.
 (ns padaria.db.postgres
-  (:require [padaria.cache :as cache])
+  (:require [padaria.cache :as cache]
+            [padaria.trace :as trace])
   (:import (java.sql DriverManager SQLException)))
 
 (def ^:private tipos-inteiros
@@ -113,13 +114,10 @@
   Exceções SQL propagam como exceções Java capturáveis."
   ([db sql] (consultar db sql []))
   ([db sql params]
-   (let [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)]
-     (try
-       (let [rs (.executeQuery ps)]
-         (try
-           (ler-linhas rs)
-           (finally (.close rs))))
-       (finally (.close ps))))))
+   (trace/sql "query"
+     #(with-open [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)
+                  rs (.executeQuery ps)]
+        (ler-linhas rs)))))
 
 (defn consultar-um
   "Primeira linha de `consultar`, ou nil."
@@ -150,10 +148,9 @@
 (defn executar!
   "Executa o comando `sql` (INSERT/UPDATE/DELETE) e devolve as linhas afetadas."
   [db sql params]
-  (let [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)]
-    (try
-      (.executeUpdate ps)
-      (finally (.close ps)))))
+  (trace/sql "update"
+    #(with-open [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)]
+       (.executeUpdate ps))))
 
 (defn executar-script!
   "Executa `sql` com várias instruções separadas por ';' (DDL de migração).

@@ -4,7 +4,8 @@
 ;; ainda dentro de :path. Aqui separamos caminho e query e decodificamos
 ;; formulários application/x-www-form-urlencoded. Funções puras.
 (ns padaria.http.request
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [padaria.json :as json])
   (:import (java.net URLDecoder)))
 
 (defn- decodificar
@@ -38,6 +39,12 @@
   (str/starts-with? (str (get-in req [:headers :content-type]))
                     "application/x-www-form-urlencoded"))
 
+(defn- corpo-json [req]
+  (try
+    (let [corpo (json/ler (:body req))]
+      (if (and (map? corpo) (every? string? (vals corpo))) corpo ::invalido))
+    (catch Exception _ ::invalido)))
+
 (defn parse-cookies
   "Mapa nome->valor do header Cookie (\"a=1; b=2\"). Valores não são
   decodificados."
@@ -54,9 +61,16 @@
   "Acrescenta :uri (caminho sem query), :query, :form e :cookies à requisição
   nativa."
   [req]
-  (let [[uri query] (separar-caminho (:path req))]
+  (let [[uri query] (separar-caminho (:path req))
+        corpo (cond
+                (and (= :post (:method req))
+                     (str/starts-with? (str (get-in req [:headers :content-type])) "application/json"))
+                (corpo-json req)
+                (formulario? req) (parse-params (:body req))
+                :else {})]
     (assoc req
            :uri uri
            :query (parse-params query)
-           :form (if (formulario? req) (parse-params (:body req)) {})
+           :form corpo
+           :json-invalido? (= ::invalido corpo)
            :cookies (parse-cookies (get-in req [:headers :cookie])))))

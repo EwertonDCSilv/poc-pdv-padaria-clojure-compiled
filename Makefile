@@ -44,7 +44,7 @@ TOPICOS := ifood.pedidos ifood.pedidos.dlq padaria.pedidos.status padaria.vendas
 N ?= 1
 
 .PHONY: help deps deps-lock up down reset psql topics compilador build run worker tarefas sim sim-invalido \
-        test smoke check interop-probes interop-fase0 interop-fase0-lock clean frontend frontend-dev \
+        test smoke check ci obs-up obs-smoke interop-probes interop-fase0 interop-fase0-lock clean frontend frontend-dev \
         imagem docker-up docker-down docker-logs docker-sim docker-smoke cache-test venda-selection-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
 
 help:
@@ -82,7 +82,10 @@ help:
 	@echo "make docker-logs     acompanha os logs de web, worker e tarefas"
 	@echo "make docker-sim N=5  publica N pedidos simulados a partir de um container"
 	@echo "make docker-down     para web, worker e tarefas (mantém a infraestrutura)"
-	@echo "make docker-smoke    o smoke com cada binário num container descartável"
+	@echo "make docker-smoke    smoke isolado inteiramente em containers"
+	@echo "make ci              build e suíte de testes inteiramente em containers"
+	@echo "make obs-up          sobe o PDV e o Grafana LGTM com tracing OTLP"
+	@echo "make obs-smoke       confere um trace de venda no Tempo em stack isolada"
 
 deps: $(DEPS)
 	scripts/deps.sh
@@ -179,8 +182,8 @@ venda-selection-test: $(VENDA_SELECTION_TEST)
 cache-http-smoke: build
 	python3 scripts/cache-http-smoke.py
 
-docker-cache-http-smoke: imagem
-	CACHE_HTTP_WEB=$(CURDIR)/scripts/em-container/padaria python3 scripts/cache-http-smoke.py
+docker-cache-http-smoke:
+	scripts/ci-docker.sh cache-http
 
 resiliencia: imagem
 	python3 scripts/resiliencia.py
@@ -193,13 +196,12 @@ smoke: build
 
 check: test cache-test venda-selection-test cache-http-smoke smoke
 
-# ---- Aplicação em containers. Os binários continuam vindo de `make build`
-# (imagem do compilador); docker/app.Dockerfile os empacota com um JRE 21.
+# ---- Aplicação e testes construídos dentro do Docker.
 EM_CONTAINER := scripts/em-container
-APP := web worker tarefas
+APP := web frontend worker tarefas
 
-imagem: build
-	docker compose --profile app build
+imagem:
+	docker compose --profile app build web frontend
 
 docker-up: imagem up
 	docker compose --profile app up -d --wait $(APP)
@@ -214,21 +216,24 @@ docker-logs:
 docker-sim:
 	$(EM_CONTAINER)/ifood-sim $(N)
 
-# Mesmo roteiro de `make smoke`, com os binários em containers descartáveis.
-# O smoke usa grupo Kafka próprio. As tarefas precisam estar paradas para
-# que a verificação de entrega da outbox fique a cargo do processo do teste.
-docker-smoke: imagem
-	@if [ -n "$$(docker compose --profile app ps --quiet tarefas)" ]; then \
-	  echo "docker-smoke: pare as tarefas em container (docker compose stop tarefas)" >&2; exit 1; \
-	fi
-	scripts/smoke.sh $(EM_CONTAINER)/padaria $(EM_CONTAINER)/padaria-worker \
-	  $(EM_CONTAINER)/ifood-sim $(EM_CONTAINER)/padaria-tarefas
+docker-smoke:
+	scripts/ci-docker.sh smoke
+
+obs-up:
+	COMPOSE_FILE=docker-compose.yml:docker-compose.obs.yml docker compose --profile obs up -d --wait otel-lgtm
+	COMPOSE_FILE=docker-compose.yml:docker-compose.obs.yml $(MAKE) docker-up
+
+obs-smoke:
+	scripts/ci-docker.sh obs
+
+ci:
+	scripts/ci-docker.sh todos
 
 interop-probes: $(DEPS)
 	CLJN=$(CLJN) scripts/interop-probes.sh
 
 interop-fase0:
-	CLJN=$(CLJN) scripts/interop-fase0.sh
+	scripts/ci-docker.sh interop-fase0
 
 interop-fase0-lock:
 	PADARIA_DEPS_PERFIL=fase0 scripts/deps.sh --lock
