@@ -39,8 +39,8 @@
        "<a class=\"btn\" href=\"/produtos/novo\">+ Novo produto</a></form>"))
 
 (defn lista
-  "Página de listagem. `dados`: {:usuario :produtos :termo :msg :resumo}."
-  [{:keys [usuario produtos termo msg resumo]}]
+  "Página de listagem. `dados`: {:usuario :produtos :termo :msg :resumo :loja}."
+  [{:keys [usuario produtos termo msg resumo loja]}]
   (pagina
    usuario "Produtos"
    (str (flash mensagens msg)
@@ -48,7 +48,7 @@
         "<p class=\"page-description\">Seu catálogo organizado, do forno ao balcão.</p>"
         "<section class=\"stats\" aria-label=\"Resumo do estoque\">"
         "<div class=\"stat\"><span class=\"stat-label\">Produtos cadastrados</span><strong>" (:produtos resumo) "</strong><small>No catálogo da padaria</small></div>"
-        "<div class=\"stat\"><span class=\"stat-label\">Unidades em estoque</span><strong>" (:unidades resumo) "</strong><small>Prontas para o próximo pedido</small></div>"
+        "<div class=\"stat\"><span class=\"stat-label\">Unidades em estoque</span><strong>" (:unidades resumo) "</strong><small>Na loja " (h loja) "</small></div>"
         "<div class=\"stat\"><span class=\"stat-label\">Estoque baixo</span><strong>" (count (filter produto/estoque-baixo? produtos)) "</strong><small>Produtos com menos de 10 unidades nesta busca</small></div></section>"
         "<section class=\"panel\"><div class=\"panel-heading\"><div><h3>Catálogo de produtos</h3><p>Consulte preços e acompanhe seu estoque.</p></div>"
         "<span class=\"tag\">" (count produtos) " produtos encontrados</span></div>"
@@ -89,22 +89,31 @@
 
 (defn detalhe
   "Página de um produto: dados, lançamento manual e livro de estoque.
-  `dados`: {:produto :movimentos :tipos_movimento :erro :campos :mensagem}."
-  [usuario {p :produto :keys [movimentos tipos_movimento erro campos mensagem]}]
+  `dados`: {:produto :movimentos :lojas :loja :tipos_movimento :erro :campos
+  :mensagem}. Estoque, lançamento e livro são da loja da sessão (:loja)."
+  [usuario {p :produto :keys [movimentos lojas loja tipos_movimento erro campos mensagem]}]
   (pagina
    usuario (:nome p)
    (str (if mensagem (str "<p class=\"flash\">" (h mensagem) "</p>") "")
         "<h2>" (h (:nome p)) "</h2><div class=\"detail-card\">"
         "<p><strong>Categoria:</strong> " (h (:categoria p)) "</p>"
         "<p><strong>Preço:</strong> " (h (formato/moeda (:preco p))) "</p>"
-        "<p><strong>Estoque:</strong> " (:estoque p) " unidades (mínimo " (:estoque_minimo p) ")"
+        "<p><strong>Estoque em " (h loja) ":</strong> " (:estoque p) " unidades (mínimo " (:estoque_minimo p) ")"
         (if (produto/estoque-baixo? p) " <span class=\"baixo\">(baixo)</span>" "") "</p>"
         "<div class=\"acoes\"><a class=\"btn sec\" href=\"/produtos\">Voltar</a>"
         "<a class=\"btn\" href=\"/produtos/" (:id p) "/editar\">Editar</a>"
         (botao-excluir usuario p) "</div></div>"
         (lancamento-html p tipos_movimento erro campos)
-        "<section class=\"panel\"><div class=\"panel-heading\"><h3>Livro de estoque</h3></div>"
-        (movimentos-html movimentos) "</section>")))
+        "<section class=\"panel\"><div class=\"panel-heading\"><h3>Livro de estoque · " (h loja) "</h3></div>"
+        (movimentos-html movimentos) "</section>"
+        (if (> (count lojas) 1)
+          (str "<section class=\"panel\"><div class=\"panel-heading\"><h3>Estoque nas lojas</h3></div>"
+               "<div class=\"table-scroll\"><table><thead><tr><th>LOJA</th><th class=\"num\">ESTOQUE</th></tr></thead><tbody>"
+               (str/join "" (map (fn [l] (str "<tr><td>" (h (:loja l)) "</td><td class=\"num" (if (:baixo l) " baixo" "") "\">"
+                                              (:estoque l) "</td></tr>"))
+                                 lojas))
+               "</tbody></table></div></section>")
+          ""))))
 
 (defn- erro-campo
   [erros k]

@@ -13,7 +13,7 @@
 (defn identidade [req]
   [:resposta (:uri req) (vec (sort-by first (:query req)))
    (str/includes? (get-in req [:headers :accept] "") "application/json")
-   (select-keys (:usuario req) [:id :nome :email :papel :terminal_id :loja_id :loja :terminal])
+   (select-keys (:usuario req) [:id :nome :email :papel :terminal_id :loja_id :loja :terminal :loja_atual_id])
    (formato/hoje)])
 
 (defn guardar? [res]

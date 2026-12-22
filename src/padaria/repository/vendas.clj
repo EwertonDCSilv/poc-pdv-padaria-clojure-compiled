@@ -43,7 +43,8 @@
                             " desconto, promocao) VALUES (?, ?, ?, CAST(? AS integer), CAST(? AS numeric),"
                             " CAST(? AS numeric), ?)")
                     [id produto_id nome quantidade preco_unitario (or desconto "0") promocao])
-      (estoque/movimentar! db {:produto-id produto_id :quantidade (- quantidade) :tipo "venda"
+      (estoque/movimentar! db {:produto-id produto_id :loja-id (:loja_id caixa)
+                               :quantidade (- quantidade) :tipo "venda"
                                :referencia (referencia id) :usuario-id usuario-id}))
     id))
 

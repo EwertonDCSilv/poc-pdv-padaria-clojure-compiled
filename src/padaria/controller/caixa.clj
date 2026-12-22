@@ -148,7 +148,7 @@
   [req status caixa extra]
   (let [db (:db req)
         dados (com-mensagem (merge {:caixa caixa
-                                    :produtos (produtos/listar db "")
+                                    :produtos (produtos/listar db (:loja_id caixa) "")
                                     :promocoes (promocoes-pdv db)
                                     :agora (agora)
                                     :formas (formas-tela)
@@ -217,7 +217,7 @@
              form (:form req)]
          (if-let [c (aberto req)]
            (let [ids (keys (venda/quantidades form))
-                 catalogo (into {} (map (juxt :id identity) (produtos/buscar-ids tx ids)))
+                 catalogo (into {} (map (juxt :id identity) (produtos/buscar-ids tx (:loja_id c) ids)))
                  r (venda/montar form catalogo (assoc (agora) :promocoes (promocoes/ativas tx)))]
              (if-let [v (:venda r)]
                (resp/redirecionar (str "/caixa/vendas/" (registrar-venda! req c v) "?msg=registrada"))

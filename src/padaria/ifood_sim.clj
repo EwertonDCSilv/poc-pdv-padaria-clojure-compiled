@@ -10,6 +10,7 @@
             [padaria.db.postgres :as pg]
             [padaria.eventos :as eventos]
             [padaria.ifood :as ifood]
+            [padaria.repository.lojas :as lojas]
             [padaria.repository.produtos :as produtos]))
 
 (defn- quantidade
@@ -33,7 +34,7 @@
   (let [cfg (config/carregar)
         db (pg/criar cfg)
         ev (eventos/criar (:kafka cfg))
-        catalogo (filterv #(pos? (:estoque %)) (produtos/listar db ""))]
+        catalogo (filterv #(pos? (:estoque %)) (produtos/listar db (lojas/matriz-id db) ""))]
     (try
       (if (empty? catalogo)
         (println "nenhum produto com estoque para sortear")

@@ -24,7 +24,7 @@ export function Painel({ dados: d, usuario }) {
         <Panel title="Para amanhã"><ListaEncomendas itens={d.encomendas_amanha} vazio="Nenhuma encomenda para amanhã."/></Panel>
       </div>
       <div>
-        <Panel title="Repor estoque" description="Produtos abaixo do estoque mínimo.">{d.estoque_baixo.length ? <ul className="repor">{d.estoque_baixo.map(p => <li key={p.id}><a href={`/produtos/${p.id}`}>{p.nome}</a><span className="baixo">{p.estoque} / {p.estoque_minimo}</span></li>)}</ul> : <p className="empty-state">Tudo abastecido.</p>}</Panel>
+        <Panel title="Repor estoque" description="Produtos abaixo do estoque mínimo.">{d.estoque_baixo.length ? <ul className="repor">{d.estoque_baixo.map(p => <li key={`${p.loja_id}-${p.id}`}><a href={`/produtos/${p.id}`}>{p.nome}</a> <small>{p.loja}</small><span className="baixo">{p.estoque} / {p.estoque_minimo}</span></li>)}</ul> : <p className="empty-state">Tudo abastecido.</p>}</Panel>
         <Panel title="Mais vendidos" description="Últimos 30 dias, balcão + iFood.">{d.top.length ? <Shares rows={d.top.map(p => ({ label: p.nome, value: p.faturamento, text: `${moeda(p.faturamento)} · ${p.quantidade} un.` }))}/> : <p className="empty-state">Sem vendas no período.</p>}</Panel>
         {d.outbox && <Panel title="Integrações" description="Outbox de eventos Kafka e e-mails (padaria-tarefas)."><p className="panel-text">{d.outbox.pendentes} pendente(s){d.outbox.com_erro > 0 && <span className="baixo"> · {d.outbox.com_erro} com erro</span>} · {d.outbox.enviadas_hoje} enviada(s) hoje.</p></Panel>}
       </div>

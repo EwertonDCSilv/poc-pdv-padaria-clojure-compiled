@@ -105,4 +105,4 @@
                                          (formato/moeda (:faturamento p))))
                           top)
              ["" (if (empty? estoque_baixo) "Estoque: nenhum produto abaixo do mínimo." "Estoque abaixo do mínimo:")]
-             (map #(str "  " (:nome %) ": " (:estoque %) " (mínimo " (:estoque_minimo %) ")") estoque_baixo))))
+             (map #(str "  " (:loja %) " · " (:nome %) ": " (:estoque %) " (mínimo " (:estoque_minimo %) ")") estoque_baixo))))

@@ -11,6 +11,7 @@
             [padaria.ifood :as ifood]
             [padaria.model.pedido :as pedido]
             [padaria.repository.auditoria :as aud]
+            [padaria.repository.lojas :as lojas]
             [padaria.repository.outbox :as outbox]
             [padaria.repository.pedidos :as repo]
             [padaria.repository.produtos :as produtos]
@@ -71,7 +72,7 @@
 (defn simular
   "POST /pedidos/simular — publica um pedido de teste no tópico ifood.pedidos."
   [req]
-  (let [catalogo (filterv #(pos? (:estoque %)) (produtos/listar (:db req) ""))]
+  (let [catalogo (filterv #(pos? (:estoque %)) (produtos/listar (:db req) (lojas/matriz-id (:db req)) ""))]
     (if (empty? catalogo)
       (resp/redirecionar "/pedidos")
       (let [[chave valor] (ifood/chave-e-json (ifood/evento-simulado catalogo))

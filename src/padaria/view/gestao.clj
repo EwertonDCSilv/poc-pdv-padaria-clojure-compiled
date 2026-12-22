@@ -31,9 +31,9 @@
                (c/painel "Encomendas para hoje" (encomendas-html encomendas_hoje "Nenhuma encomenda para hoje."))
                (c/painel "Encomendas para amanhã" (encomendas-html encomendas_amanha "Nenhuma encomenda para amanhã."))
                (c/painel "Estoque abaixo do mínimo"
-                         (c/tabela ["PRODUTO" "ESTOQUE" "MÍNIMO"]
+                         (c/tabela ["PRODUTO" "LOJA" "ESTOQUE" "MÍNIMO"]
                                    (map (fn [p] [(str "<a href=\"/produtos/" (:id p) "\">" (h (:nome p)) "</a>")
-                                                 (str (:estoque p)) (str (:estoque_minimo p))])
+                                                 (h (:loja p)) (str (:estoque p)) (str (:estoque_minimo p))])
                                         estoque_baixo)
                                    "Tudo abastecido."))
                (c/painel "Mais vendidos (30 dias)"

@@ -164,9 +164,9 @@ class Ensaio:
         r = self.http(a, "/login", "email=teste%40resiliencia.local&senha=EnsaioLocal123", auth=False)
         assert r["status"] == 303, self.resumo(r)
         self.cookie = r["headers"]["set-cookie"].split(";", 1)[0]
-        self.sql("""INSERT INTO produtos(nome,categoria,preco,estoque,estoque_minimo)
-                    SELECT 'Produto teste '||g, 'Doces', 2.50, 100000, 10 FROM generate_series(1,495) g;
-                    UPDATE produtos SET estoque=100000;
+        self.sql("""INSERT INTO produtos(nome,categoria,preco,estoque_minimo)
+                    SELECT 'Produto teste '||g, 'Doces', 2.50, 10 FROM generate_series(1,495) g;
+                    UPDATE estoque_lojas SET estoque=100000;
                     INSERT INTO caixas(terminal_id,aberto_por,fundo_troco,fechado_em)
                     VALUES(1,1,100,now());
                     INSERT INTO vendas(caixa_id,loja_id,usuario_id,subtotal,total,forma,status,criado_em)
@@ -517,7 +517,7 @@ end
     def bloquear_produto(self, segundos=6):
         app=self.prefixo+"-lock"
         p=subprocess.Popen(["docker","exec","-e","PGAPPNAME="+app,self.pg,"psql","-X","-U","padaria","-d","padaria","-c",
-                            f"BEGIN; SELECT id FROM produtos WHERE id=1 FOR UPDATE; SELECT pg_sleep({segundos}); ROLLBACK;"],
+                            f"BEGIN; SELECT produto_id FROM estoque_lojas WHERE produto_id=1 FOR UPDATE; SELECT pg_sleep({segundos}); ROLLBACK;"],
                            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         self.aguardar(lambda:self.sql(f"SELECT count(*) FROM pg_stat_activity WHERE application_name='{app}' AND wait_event='PgSleep'")=="1")
         return p,app
@@ -603,7 +603,7 @@ end
         assert self.http(a,"/caixa/terminal","terminal_id=1")["status"]==303
         assert self.http(a,"/caixa/abrir","fundo=0")["status"]==303
         consulta="""SELECT json_build_object('vendas',(SELECT count(*) FROM vendas),
-                    'itens',(SELECT count(*) FROM venda_itens),'estoque',(SELECT estoque FROM produtos WHERE id=1),
+                    'itens',(SELECT count(*) FROM venda_itens),'estoque',(SELECT estoque FROM estoque_lojas WHERE produto_id=1 AND loja_id=1),
                     'outbox',(SELECT count(*) FROM outbox),'auditoria',(SELECT count(*) FROM auditoria))"""
         antes=json.loads(self.sql(consulta))
         p,app=self.bloquear_produto(10)
@@ -641,7 +641,7 @@ end
         assert self.http(a,"/caixa/terminal","terminal_id=1")["status"]==303
         self.http(a,"/caixa/abrir","fundo=0")
         consulta="""SELECT json_build_object('vendas',(SELECT count(*) FROM vendas),
-                    'estoque',(SELECT estoque FROM produtos WHERE id=1),
+                    'estoque',(SELECT estoque FROM estoque_lojas WHERE produto_id=1 AND loja_id=1),
                     'outbox',(SELECT count(*) FROM outbox),'auditoria',(SELECT count(*) FROM auditoria))"""
         for clientes in [1,8]:
             antes=json.loads(self.sql(consulta))

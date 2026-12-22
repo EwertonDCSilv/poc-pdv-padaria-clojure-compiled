@@ -25,6 +25,6 @@
 (defn resumo-do-dia
   "{:assunto :corpo} do e-mail de resumo do dia `dia` para o gerente."
   [db dia]
-  (let [dados (assoc (periodo db dia dia) :estoque_baixo (estoque/abaixo-do-minimo db))]
+  (let [dados (assoc (periodo db dia dia) :estoque_baixo (estoque/abaixo-do-minimo db nil))]
     {:assunto (str "Resumo do dia " dia " — Padaria")
      :corpo (relatorio/resumo-texto dia dados)}))

@@ -52,7 +52,7 @@
 (defn- lista-html [usuario]
   (view/lista {:usuario usuario
                :produtos [{:id 1 :nome "<b>Bolo</b>" :categoria "Bolos" :preco "28.00" :estoque 6}]
-               :termo "" :msg "criado" :resumo {:produtos 1 :unidades 6}}))
+               :termo "" :msg "criado" :resumo {:produtos 1 :unidades 6} :loja "Matriz"}))
 
 (defn- testar-views []
   (verificar "escape de HTML" "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;"

@@ -51,7 +51,8 @@
                :pedidos_em_andamento (rel/pedidos-em-andamento db)
                :encomendas_hoje (encomendas/do-dia db hoje)
                :encomendas_amanha (encomendas/do-dia db (formato/somar-dias hoje 1))
-               :estoque_baixo (estoque/abaixo-do-minimo db)
+               :estoque_baixo (estoque/abaixo-do-minimo db (when-not (usuario/admin? (:usuario req))
+                                                             (get-in req [:usuario :loja_atual_id])))
                :top (top-30-dias db hoje)
                :outbox (when (usuario/admin? (:usuario req)) (outbox/situacao db))}]
     (resp/pagina req 200 "painel" dados #(view/painel (:usuario req) dados))))

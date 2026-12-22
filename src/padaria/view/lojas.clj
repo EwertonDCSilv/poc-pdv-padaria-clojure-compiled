@@ -13,10 +13,17 @@
                   "Desativar este terminal?")
      "")])
 
+(defn- horario
+  [l]
+  (when (or (:abre l) (:fecha l))
+    (str (or (:abre l) "?") "–" (or (:fecha l) "?"))))
+
 (defn- loja-html
   [l]
   (c/painel (str (:nome l) " · " (:cidade l) (if (:cnpj l) (str " · CNPJ " (:cnpj_formatado l)) ""))
-            (str (c/tabela ["TERMINAL" "SITUAÇÃO" "AÇÕES"] (map terminal-html (:terminais l)) "Nenhum terminal.")
+            (str "<p>" (h (str/join " · " (remove nil? [(str "Região " (:regiao l)) (:endereco l) (horario l) (:fuso l)])))
+                 "</p>"
+                 (c/tabela ["TERMINAL" "SITUAÇÃO" "AÇÕES"] (map terminal-html (:terminais l)) "Nenhum terminal.")
                  (c/form-post (str "/lojas/" (:id l) "/terminais")
                               (str "<label for=\"terminal-" (:id l) "\">Novo terminal</label>"
                                    "<input id=\"terminal-" (:id l) "\" name=\"nome\" maxlength=\"40\" required>"
@@ -24,7 +31,7 @@
 
 (defn lista
   "Lojas com seus terminais e o formulário de nova loja."
-  [usuario {:keys [lojas campos erros mensagem alerta]}]
+  [usuario {:keys [lojas regioes fusos campos erros mensagem alerta]}]
   (pagina usuario "Lojas"
           (str (c/aviso mensagem alerta)
                (c/cabecalho "Lojas e terminais" "Cada terminal é um caixa físico, com o próprio caixa aberto.")
@@ -36,5 +43,18 @@
                                  (c/campo {:nome "cnpj" :rotulo "CNPJ (opcional)" :valor (:cnpj campos) :erro (:cnpj erros)
                                            :attrs "inputmode=\"numeric\""})
                                  (c/campo {:nome "cidade" :rotulo "Cidade" :valor (:cidade campos) :erro (:cidade erros)})
+                                 (c/campo {:nome "regiao" :rotulo "Região" :valor (:regiao campos) :erro (:regiao erros)
+                                           :attrs (str "maxlength=\"60\" list=\"regioes\" placeholder=\"Sem região\"")})
+                                 "<datalist id=\"regioes\">"
+                                 (str/join "" (map #(str "<option value=\"" (h %) "\">") regioes))
+                                 "</datalist>"
+                                 (c/campo {:nome "endereco" :rotulo "Endereço (opcional)" :valor (:endereco campos)
+                                           :erro (:endereco erros) :attrs "maxlength=\"160\""})
+                                 (c/selecao {:nome "fuso" :rotulo "Fuso horário" :valor (or (:fuso campos) "America/Sao_Paulo")
+                                             :erro (:fuso erros) :opcoes (map (juxt :valor :rotulo) fusos)})
+                                 (c/campo {:nome "abre" :rotulo "Abre às (opcional)" :valor (:abre campos) :erro (:abre erros)
+                                           :tipo "time"})
+                                 (c/campo {:nome "fecha" :rotulo "Fecha às (opcional)" :valor (:fecha campos) :erro (:fecha erros)
+                                           :tipo "time"})
                                  "<p>" (c/botao "Cadastrar loja") "</p>")
                             nil "form-card"))))

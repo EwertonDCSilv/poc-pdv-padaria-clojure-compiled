@@ -14,31 +14,33 @@
        " kafka_particao, kafka_offset FROM pedidos"))
 
 (defn- inserir-cabecalho!
-  "Insere o pedido; devolve o id novo, ou nil se o ifood_id já existia."
+  "Insere o pedido na Matriz (a loja ligada ao iFood); devolve {:id
+  :loja_id}, ou nil se o ifood_id já existia."
   [db p origem]
-  (:id (pg/consultar-um
-        db
-        (str "INSERT INTO pedidos (ifood_id, codigo, cliente, endereco, subtotal, taxa_entrega,"
-             " total, criado_no_ifood, kafka_particao, kafka_offset)"
-             " VALUES (?, ?, ?, ?, CAST(? AS numeric), CAST(? AS numeric), CAST(? AS numeric),"
-             " CAST(? AS timestamptz), CAST(? AS integer), ?)"
-             " ON CONFLICT (ifood_id) DO NOTHING RETURNING id")
-        [(:ifood-id p) (:codigo p) (:cliente p) (:endereco p) (:subtotal p) (:taxa-entrega p)
-         (:total p) (:criado-no-ifood p) (:particao origem) (:offset origem)])))
+  (pg/consultar-um
+   db
+   (str "INSERT INTO pedidos (ifood_id, codigo, cliente, endereco, subtotal, taxa_entrega,"
+        " total, criado_no_ifood, kafka_particao, kafka_offset, loja_id)"
+        " VALUES (?, ?, ?, ?, CAST(? AS numeric), CAST(? AS numeric), CAST(? AS numeric),"
+        " CAST(? AS timestamptz), CAST(? AS integer), ?, (SELECT min(id) FROM lojas))"
+        " ON CONFLICT (ifood_id) DO NOTHING RETURNING id, loja_id")
+   [(:ifood-id p) (:codigo p) (:cliente p) (:endereco p) (:subtotal p) (:taxa-entrega p)
+    (:total p) (:criado-no-ifood p) (:particao origem) (:offset origem)]))
 
 (defn referencia [id] (str "pedido:" id))
 
 (defn- inserir-item!
   "Grava o item e baixa o estoque do produto correspondente, se existir, pelo
-  livro de estoque (sem deixar o saldo negativo: o pedido já foi aceito)."
-  [db pedido-id {:keys [produto-id nome quantidade preco-unitario]}]
+  livro de estoque da loja do pedido (sem deixar o saldo negativo: o pedido
+  já foi aceito)."
+  [db {pedido-id :id loja-id :loja_id} {:keys [produto-id nome quantidade preco-unitario]}]
   (let [produto (when produto-id
                   (:id (pg/consultar-um db "SELECT id FROM produtos WHERE id = ?" [produto-id])))]
     (pg/executar! db (str "INSERT INTO pedido_itens (pedido_id, produto_id, nome, quantidade, preco_unitario)"
                           " VALUES (?, ?, ?, CAST(? AS integer), CAST(? AS numeric))")
                   [pedido-id produto nome quantidade preco-unitario])
     (when produto
-      (estoque/baixar-ate-zero! db {:produto-id produto :quantidade quantidade :tipo "pedido"
+      (estoque/baixar-ate-zero! db {:produto-id produto :loja-id loja-id :quantidade quantidade :tipo "pedido"
                                     :referencia (referencia pedido-id) :motivo "pedido iFood"}))))
 
 (defn registrar!
@@ -48,10 +50,10 @@
   (pg/transacao
    db
    (fn [tx]
-     (when-let [id (inserir-cabecalho! tx pedido origem)]
+     (when-let [cabecalho (inserir-cabecalho! tx pedido origem)]
        (doseq [it (sort-by :produto-id (:itens pedido))]
-         (inserir-item! tx id it))
-       id))))
+         (inserir-item! tx cabecalho it))
+       (:id cabecalho)))))
 
 (defn listar
   "Pedidos mais recentes primeiro; `status` vazio lista todos (até 100)."

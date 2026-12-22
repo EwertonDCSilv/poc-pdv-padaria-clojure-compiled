@@ -18,10 +18,16 @@
     (when (re-matches #"\d{1,18}" (str s))
       (Long/parseLong s))))
 
+(defn loja-atual
+  "Loja em que a sessão trabalha: a do terminal escolhido, ou a Matriz."
+  [req]
+  (get-in req [:usuario :loja_atual_id]))
+
 (defn- com-produto
-  "Chama (f produto) com o produto do :id da rota, ou responde 404."
+  "Chama (f produto) com o produto do :id da rota (estoque da loja da
+  sessão), ou responde 404."
   [req f]
-  (if-let [p (some->> (id-param req) (repo/buscar (:db req)))]
+  (if-let [p (some->> (id-param req) (repo/buscar (:db req) (loja-atual req)))]
     (f p)
     (resp/pagina req 404 "nao-encontrado" {} #(view/nao-encontrado (:usuario req)))))
 
@@ -34,15 +40,18 @@
   [req]
   (let [db (:db req)
         termo (get-in req [:query :q] "")
-        dados {:produtos (mapv #(assoc % :estoque_baixo (produto/estoque-baixo? %)) (repo/listar db termo))
-               :termo termo :msg (get-in req [:query :msg]) :resumo (repo/resumo db)}]
+        dados {:produtos (mapv #(assoc % :estoque_baixo (produto/estoque-baixo? %)) (repo/listar db (loja-atual req) termo))
+               :termo termo :msg (get-in req [:query :msg]) :resumo (repo/resumo db (loja-atual req))
+               :loja (get-in req [:usuario :loja_atual])}]
     (resp/pagina req 200 "produtos" (assoc dados :mensagem (get view/mensagens (:msg dados))) #(view/lista (assoc dados :usuario (:usuario req))))))
 
 (defn- pagina-produto
   [req status p extra]
   (let [msg (get-in req [:query :msg])
         dados (merge {:produto (assoc p :estoque_baixo (produto/estoque-baixo? p))
-                      :movimentos (estoque/historico (:db req) (:id p) 30)
+                      :movimentos (estoque/historico (:db req) (:id p) (loja-atual req) 30)
+                      :lojas (estoque/por-loja (:db req) (:id p))
+                      :loja (get-in req [:usuario :loja_atual])
                       :tipos_movimento (mapv (fn [[v r]] {:valor v :rotulo r}) produto/tipos-movimento)
                       :campos {} :msg msg :mensagem (get view/mensagens msg)}
                      extra)]
@@ -65,10 +74,12 @@
          (try
            (pg/transacao (:db req)
                          (fn [tx]
-                           (let [saldo (estoque/movimentar! tx {:produto-id (:id p) :quantidade quantidade :tipo tipo
+                           (let [saldo (estoque/movimentar! tx {:produto-id (:id p) :loja-id (loja-atual req)
+                                                                :quantidade quantidade :tipo tipo
                                                                 :motivo motivo :usuario-id (:id (:usuario req))})]
                              (aud/registrar! tx (:usuario req) (str "estoque." tipo) "produto" (:id p)
-                                             (str (:nome p) ": " quantidade " (saldo " saldo ") — " motivo)))))
+                                             (str (:nome p) " · " (get-in req [:usuario :loja_atual]) ": " quantidade
+                                                  " (saldo " saldo ") — " motivo)))))
            (resp/redirecionar (str "/produtos/" (:id p) "?msg=movimentado"))
            (catch Exception e
              (if (= :estoque-insuficiente (:kind (ex-data e)))
@@ -88,7 +99,7 @@
     (if-let [p (:produto r)]
       (do (pg/transacao (:db req)
                         (fn [tx]
-                          (let [id (repo/criar! tx p (:id (:usuario req)))]
+                          (let [id (repo/criar! tx (loja-atual req) p (:id (:usuario req)))]
                             (aud/registrar! tx (:usuario req) "produto.criar" "produto" id
                                             (str (:nome p) " por " (:preco p) ", estoque " (:estoque p))))))
         (resp/redirecionar "/produtos?msg=criado"))
@@ -110,7 +121,7 @@
                        (if-let [alterado (:produto r)]
                          (do (pg/transacao (:db req)
                                            (fn [tx]
-                                             (repo/atualizar! tx (:id p) alterado (:id (:usuario req)))
+                                             (repo/atualizar! tx (loja-atual req) (:id p) alterado (:id (:usuario req)))
                                              (aud/registrar! tx (:usuario req) "produto.atualizar" "produto" (:id p)
                                              (str (:nome alterado) " por " (:preco alterado)
                                                   ", estoque " (:estoque p) " -> " (:estoque alterado)))))

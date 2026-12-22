@@ -55,14 +55,19 @@
 (defn usuario-da-sessao
   "Usuário dono do token de sessão válido, ou nil. Traz também o terminal do
   PDV escolhido na sessão (:terminal_id, :terminal, :loja_id, :loja), nil
-  quando não há escolha ou o terminal foi desativado."
+  quando não há escolha ou o terminal foi desativado, e a loja em que a
+  sessão trabalha (:loja_atual_id, :loja_atual): a do terminal, ou a Matriz
+  (menor id) sem terminal."
   [db token]
   (when (and token (re-matches #"[0-9a-f]{64}" token))
     (pg/consultar-um db (str "SELECT u.id, u.nome, u.email, u.papel, t.id AS terminal_id, t.nome AS terminal,"
-                             " l.id AS loja_id, l.nome AS loja FROM sessoes s"
+                             " l.id AS loja_id, l.nome AS loja,"
+                             " COALESCE(l.id, m.id) AS loja_atual_id, COALESCE(l.nome, m.nome) AS loja_atual"
+                             " FROM sessoes s"
                              " JOIN usuarios u ON u.id = s.usuario_id"
                              " LEFT JOIN terminais t ON t.id = s.terminal_id AND t.ativo"
                              " LEFT JOIN lojas l ON l.id = t.loja_id"
+                             " LEFT JOIN lojas m ON m.id = (SELECT min(id) FROM lojas)"
                              " WHERE s.token = ? AND s.expira_em > now()")
                      [token])))
 

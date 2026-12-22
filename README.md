@@ -51,10 +51,10 @@ externa de build, fornecida pelo projeto acima.
 | Área | O que é possível fazer |
 |---|---|
 | Painel | Ver o dia num relance: vendas do balcão e do iFood, vendas por loja, caixas abertos na rede, encomendas de hoje e de amanhã, produtos abaixo do mínimo e situação das integrações |
-| Rede de lojas | Cadastrar lojas (CNPJ validado) e terminais de caixa. Cada terminal tem o seu caixa, e cada venda fica ligada à loja |
+| Rede de lojas | Cadastrar lojas (CNPJ validado, região, endereço, fuso e horário) e terminais de caixa. Cada terminal tem o seu caixa, e cada venda fica ligada à loja |
 | Caixa (PDV) | Escolher o terminal, abrir o caixa com fundo de troco, vender com promoções automáticas, desconto manual e CPF na nota em quatro formas de pagamento, gerar o PIX "copia e cola" com QR Code, lançar sangria e suprimento e fechar com conferência da gaveta |
 | Promoções | Cadastrar "leve X, pague Y" por produto e descontos percentuais por faixa de horário (produto, categoria ou venda toda), com vigência por data, e ativá-las ou desativá-las |
-| Produtos e estoque | Cadastrar, editar e buscar produtos. Cada entrada, perda, ajuste, venda e estorno fica num livro de movimentos, com estoque mínimo por produto |
+| Produtos e estoque | Cadastrar, editar e buscar produtos. O estoque é de cada loja; cada entrada, perda, ajuste, venda e estorno fica num livro de movimentos da loja, com estoque mínimo por produto |
 | Encomendas | Agendar bolos e salgados com sinal, acompanhar a produção e avisar o cliente por e-mail na confirmação, na véspera e quando a encomenda fica pronta |
 | Pedidos iFood | Simular a chegada de pedidos, filtrar por status e acompanhar as etapas até a entrega |
 | Gestão | Consultar relatórios por período com gráficos, exportar as vendas em CSV, receber o resumo do dia por e-mail e consultar a auditoria |
@@ -598,10 +598,25 @@ está em [LIMITACOES.md](LIMITACOES.md#7-locale).
 
 ### Lojas e terminais
 
-- **Rede.** O admin cadastra lojas (nome, CNPJ opcional e cidade) em
-  `/lojas`. O CNPJ é conferido pelo Caelum Stella e guardado só com dígitos.
+- **Rede.** O admin cadastra lojas em `/lojas`: nome, CNPJ opcional,
+  cidade, região, endereço, fuso horário e horário de funcionamento. O CNPJ
+  é conferido pelo Caelum Stella e guardado só com dígitos. Uma região
+  digitada pela primeira vez é criada na hora; sem região, a loja fica em
+  "Sem região". O fuso vem de uma lista dos fusos do Brasil e define o "hoje"
+  das vendas da loja no painel.
   A migração 5 cria a loja "Matriz" com o terminal "Caixa 1" e liga a ela os
-  caixas e as vendas que já existiam.
+  caixas e as vendas que já existiam. A Matriz é a loja de menor id.
+- **Estoque por loja.** Cada produto tem um saldo em cada loja
+  (`estoque_lojas`). Gatilhos no banco criam o saldo 0 quando nasce um
+  produto ou uma loja. A sessão trabalha na loja do terminal escolhido, ou
+  na Matriz sem terminal: a lista de produtos, o lançamento manual, a edição
+  e o livro mostram e mudam o estoque dessa loja. A venda baixa o estoque da
+  loja do caixa, e o estorno devolve à loja de onde saiu. A página do produto
+  mostra o saldo em cada loja. O painel do atendente lista o estoque baixo
+  da sua loja; o do admin, o da rede inteira, com o nome da loja. Entram só
+  os produtos que a loja trabalha (com algum movimento nela), para que uma
+  loja recém-aberta, com saldo 0 de tudo, não encha a lista. A migração
+  8 move o saldo antigo de `produtos.estoque` para a Matriz.
 - **Terminal.** Cada terminal é um caixa físico. O PDV guarda o terminal
   escolhido na sessão; com um único terminal ativo na rede, a escolha é
   automática. "Trocar terminal" no PDV volta à escolha.
@@ -738,7 +753,8 @@ sequenceDiagram
   single-thread e a ponte não aceita callbacks. Ele lê `ifood.pedidos`, valida
   o evento e recalcula os totais com `BigDecimal`. Um total divergente é
   rejeitado. O pedido, os itens e a baixa de estoque são gravados numa única
-  transação.
+  transação. Por enquanto o iFood está ligado à Matriz: o pedido é dela e
+  baixa o estoque dela.
 - **Idempotência.** `ifood_id` é `UNIQUE`, então reprocessar o tópico desde o
   início não duplica pedidos.
 - **Mensagens inválidas.** JSON malformado ou evento incompleto vai para

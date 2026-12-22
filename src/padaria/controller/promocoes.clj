@@ -1,7 +1,7 @@
 ;; padaria.controller.promocoes — cadastro das promoções que o PDV aplica
 ;; sozinho (leve X pague Y e desconto por horário). Só administradores.
 (ns padaria.controller.promocoes
-  (:require [padaria.controller.produtos :refer [id-param]]
+  (:require [padaria.controller.produtos :refer [id-param loja-atual]]
             [padaria.formato :as formato]
             [padaria.http.response :as resp]
             [padaria.model.promocao :as promocao]
@@ -22,7 +22,7 @@
         hora (formato/hora-local)
         lista (mapv #(assoc % :regra (promocao/descrever %) :vigente_agora (promocao/vigente? % hoje hora))
                     (repo/listar db))
-        prods (produtos/listar db "")
+        prods (produtos/listar db (loja-atual req) "")
         m (get-in req [:query :msg])
         dados (merge {:promocoes lista
                       :produtos (mapv #(select-keys % [:id :nome :categoria]) prods)

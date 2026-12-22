@@ -152,7 +152,7 @@ function App() {
 
   const notice = error && <p role="alert" className="alerta">{error} <button type="button" className="btn sec" onClick={() => load(location.href, {}, 'replace')}>Recarregar</button></p>;
   const content = <main id="page-content" tabIndex={-1} aria-busy={busy}>{notice}{page ? <fieldset className="page-fields" disabled={busy} key={version}><Page page={page}/></fieldset> : <p role="status">Carregando painel…</p>}</main>;
-  const user = page?.usuario && { name: page.usuario.nome, role: page.usuario.papel, place: page.usuario.terminal && `${page.usuario.loja} · ${page.usuario.terminal}` };
+  const user = page?.usuario && { name: page.usuario.nome, role: page.usuario.papel, place: page.usuario.terminal ? `${page.usuario.loja} · ${page.usuario.terminal}` : page.usuario.loja_atual };
 
   if (!user) return <div className="login-layout" onClick={navigate} onSubmit={submit}>
     <section className="login-story"><Brand/><div className="login-context"><h1>Painel da padaria</h1><p>Caixa, estoque e encomendas.</p></div></section>

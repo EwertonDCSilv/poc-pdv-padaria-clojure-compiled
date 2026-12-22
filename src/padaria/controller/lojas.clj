@@ -24,7 +24,9 @@
   [req status extra]
   (let [m (get-in req [:query :msg])
         lojas (mapv #(assoc % :cnpj_formatado (documentos/formatar-cnpj (:cnpj %))) (repo/listar (:db req)))
-        dados (merge {:lojas lojas :campos {} :erros {} :msg m :mensagem (get mensagens m)
+        dados (merge {:lojas lojas :regioes (repo/regioes (:db req))
+                      :fusos (mapv (fn [[v r]] {:valor v :rotulo r}) loja/fusos)
+                      :campos {} :erros {} :msg m :mensagem (get mensagens m)
                       :alerta (contains? alertas m)}
                      extra)]
     (resp/pagina req status "lojas" dados #(view/lista (:usuario req) dados))))
@@ -35,13 +37,14 @@
   (pagina req 200 {}))
 
 (defn criar
-  "POST /lojas (nome, cnpj, cidade) — nome e CNPJ repetidos viram erro de campo."
+  "POST /lojas (nome, cnpj, cidade, regiao, endereco, fuso, abre, fecha) —
+  nome e CNPJ repetidos viram erro de campo."
   [req]
   (let [r (loja/validar-loja (:form req))]
     (if-let [l (:loja r)]
       (try
         (let [id (repo/criar! (:db req) l)]
-          (aud/registrar! (:db req) (:usuario req) "loja.criar" "loja" id (:nome l))
+          (aud/registrar! (:db req) (:usuario req) "loja.criar" "loja" id (str (:nome l) " · " (:regiao l)))
           (resp/redirecionar "/lojas?msg=loja"))
         (catch Exception e
           (if (pg/violacao-unicidade? e)

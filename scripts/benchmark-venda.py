@@ -51,7 +51,7 @@ class Comparacao(Ensaio):
           'vendas',(SELECT count(*) FROM vendas), 'itens',(SELECT count(*) FROM venda_itens),
           'outbox',(SELECT count(*) FROM outbox), 'auditoria',(SELECT count(*) FROM auditoria),
           'movimentos',(SELECT count(*) FROM movimentos_estoque),
-          'estoque',(SELECT estoque FROM produtos WHERE id=1))"""))
+          'estoque',(SELECT estoque FROM estoque_lojas WHERE produto_id=1 AND loja_id=1))"""))
 
     def abrir(self, web):
         assert self.http(web, "/caixa/terminal", "terminal_id=1")["status"] == 303
@@ -104,12 +104,12 @@ class Comparacao(Ensaio):
             assert results[0] == results[1], (name, results)
             self.dados["equivalencia"].append({"caso": name, "status": expected, "iguais": True})
         self.sql("DELETE FROM promocoes WHERE nome='Teste seleção'")
-        self.sql("UPDATE produtos SET estoque=0 WHERE id=2")
+        self.sql("UPDATE estoque_lojas SET estoque=0 WHERE produto_id=2")
         for web in webs:
             before = self.contadores()
             assert self.http(web, "/caixa/vendas", "q_1=1&q_2=1&forma=debito")["status"] == 422
             assert self.contadores() == before, "rollback de cesta sem estoque"
-        self.sql("UPDATE produtos SET estoque=100000 WHERE id=2")
+        self.sql("UPDATE estoque_lojas SET estoque=100000 WHERE produto_id=2")
         self.sql("ALTER TABLE outbox ADD CONSTRAINT teste_venda_rollback CHECK (false) NOT VALID")
         try:
             for web in webs:
@@ -144,10 +144,10 @@ class Comparacao(Ensaio):
             self.sql("""UPDATE venda_itens SET produto_id=(produto_id%5)+1 WHERE produto_id>5;
                         DELETE FROM produtos WHERE id>5""")
         else:
-            self.sql(f"""INSERT INTO produtos(id,nome,categoria,preco,estoque,estoque_minimo)
-              SELECT g,'Produto teste '||g,'Doces',2.50,100000,10 FROM generate_series(6,{n}) g
+            self.sql(f"""INSERT INTO produtos(id,nome,categoria,preco,estoque_minimo)
+              SELECT g,'Produto teste '||g,'Doces',2.50,10 FROM generate_series(6,{n}) g
               ON CONFLICT (id) DO NOTHING""")
-        self.sql("UPDATE produtos SET estoque=10000000; ANALYZE produtos")
+        self.sql("UPDATE estoque_lojas SET estoque=10000000; ANALYZE produtos; ANALYZE estoque_lojas")
         assert int(self.sql("SELECT count(*) FROM produtos")) == n
 
     def carga(self, web, clients, seconds):

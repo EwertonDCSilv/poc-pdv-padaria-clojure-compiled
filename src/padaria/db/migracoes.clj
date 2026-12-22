@@ -23,7 +23,7 @@
 (def versao-atual
   "Maior V<n> de db/migracoes. /ready compara o banco com ela, e o teste
   unitário confere que os arquivos e esta constante andam juntos."
-  7)
+  8)
 
 (defn local
   "Diretório dos .sql: DB_MIGRACOES, ou db/migracoes relativo ao diretório de

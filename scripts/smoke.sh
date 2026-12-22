@@ -331,8 +331,15 @@ loja_nome="Loja Smoke $$"
 cnpj="$(cnpj_valido "112223330$(printf '%03d' $(($$ % 1000)))")"
 esperar "atendente não vê lojas" 403 "$(codigo "${atd}" GET /lojas)"
 esperar "CNPJ inválido" 422 "$(codigo "${adm}" POST /lojas "nome=X+$$&cnpj=11.222.333%2F0001-00")"
-esperar "criar loja" "303 /lojas?msg=loja" "$(req "${adm}" POST /lojas "nome=Loja+Smoke+$$&cnpj=${cnpj}&cidade=Campinas")"
+esperar "horário de fechamento antes da abertura" 422 \
+  "$(codigo "${adm}" POST /lojas "nome=Y+$$&abre=20%3A00&fecha=06%3A00")"
+esperar "criar loja" "303 /lojas?msg=loja" \
+  "$(req "${adm}" POST /lojas "nome=Loja+Smoke+$$&cnpj=${cnpj}&cidade=Campinas&regiao=Interior+Smoke&endereco=Rua+A%2C+1&fuso=America%2FSao_Paulo&abre=6%3A00&fecha=20%3A00")"
 loja="$(json "${adm}" /lojas "[.dados.lojas[] | select(.nome == \"${loja_nome}\")][0].id")"
+esperar "loja com região, endereço e horário" "Interior Smoke|Rua A, 1|06:00|20:00|America/Sao_Paulo" \
+  "$(json "${adm}" /lojas "[.dados.lojas[] | select(.id == ${loja})][0] | \"\(.regiao)|\(.endereco)|\(.abre)|\(.fecha)|\(.fuso)\"")"
+esperar "região nova entra na lista" true \
+  "$(json "${adm}" /lojas '.dados.regioes | index("Interior Smoke") != null')"
 esperar "CNPJ formatado" "${cnpj:0:2}.${cnpj:2:3}.${cnpj:5:3}/${cnpj:8:4}-${cnpj:12:2}" \
   "$(json "${adm}" /lojas "[.dados.lojas[] | select(.id == ${loja})][0].cnpj_formatado")"
 esperar "nome de loja repetido" 422 "$(codigo "${adm}" POST /lojas "nome=loja+smoke+$$")"
@@ -346,8 +353,24 @@ esperar "terminal inexistente" "303 /caixa/terminal?msg=terminal-invalido" "$(re
 esperar "escolher o terminal da loja nova" "303 /caixa?msg=terminal" "$(req "${atd2}" POST /caixa/terminal "terminal_id=${term}")"
 esperar "o terminal novo começa fechado" caixa-fechado "$(json "${atd2}" /caixa '.pagina')"
 esperar "abrir caixa no terminal novo" "303 /caixa?msg=aberto" "$(req "${atd2}" POST /caixa/abrir 'fundo=20')"
+esperar "loja nova começa sem estoque" "${loja_nome} 0" \
+  "$(json "${atd2}" "/produtos/${promo_produto}" '"\(.dados.loja) \(.dados.produto.estoque)"')"
+esperar "sem estoque na loja nova, a venda é recusada" 422 \
+  "$(codigo "${atd2}" POST /caixa/vendas "q_${promo_produto}=1&forma=credito")"
+baixo_loja() { json "${adm}" /painel "[.dados.estoque_baixo[] | select(.loja_id == ${loja})] | length"; }
+esperar "loja sem movimento não enche a reposição" 0 "$(baixo_loja)"
+esperar "entrada no estoque da loja nova" "303 /produtos/${promo_produto}?msg=movimentado" \
+  "$(req "${atd2}" POST "/produtos/${promo_produto}/estoque" 'tipo=entrada&quantidade=5&motivo=abastecimento')"
+promo_matriz="$(json "${adm}" "/produtos/${promo_produto}" '.dados.produto.estoque')"
 r="$(req "${atd2}" POST /caixa/vendas "q_${promo_produto}=1&forma=credito")"
 esperar "venda é da loja do terminal" "${loja_nome}" "$(json "${atd2}" "/caixa/vendas/$(id_do_destino "${r}")" '.dados.venda.loja')"
+esperar "venda baixa só o estoque da loja do terminal" "4 ${promo_matriz}" \
+  "$(json "${atd2}" "/produtos/${promo_produto}" '.dados.produto.estoque') $(json "${adm}" "/produtos/${promo_produto}" '.dados.produto.estoque')"
+esperar "livro da loja nova não mostra a Matriz" "venda entrada" \
+  "$(json "${atd2}" "/produtos/${promo_produto}" '[.dados.movimentos[].tipo] | join(" ")')"
+esperar "painel do admin mostra a reposição da loja nova" 1 "$(baixo_loja)"
+esperar "produto mostra o saldo de cada loja" 4 \
+  "$(json "${adm}" "/produtos/${promo_produto}" "[.dados.lojas[] | select(.loja_id == ${loja})][0].estoque")"
 esperar "painel mostra a loja" "${loja_nome} 1 4.00" \
   "$(json "${adm}" /painel "[.dados.lojas[] | select(.loja == \"${loja_nome}\")][0] | \"\(.loja) \(.n) \(.total)\"")"
 esperar "caixas abertos na rede" 1 "$(pelo_menos_um "$(json "${adm}" /painel '.dados.caixas_abertos')")"

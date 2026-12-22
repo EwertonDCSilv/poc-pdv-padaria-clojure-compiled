@@ -98,11 +98,11 @@
 
 (defn- alerta-estoque!
   [tx gerente]
-  (let [baixos (estoque/abaixo-do-minimo tx)]
+  (let [baixos (estoque/abaixo-do-minimo tx nil)]
     (when (seq baixos)
       (outbox/email! tx gerente (str "Estoque baixo: " (count baixos) " produto(s)")
                      (str "Produtos abaixo do estoque mínimo:\n\n"
-                          (str/join "\n" (map #(str "- " (:nome %) ": " (:estoque %) " (mínimo " (:estoque_minimo %) ")")
+                          (str/join "\n" (map #(str "- " (:loja %) " · " (:nome %) ": " (:estoque %) " (mínimo " (:estoque_minimo %) ")")
                                               baixos)))))))
 
 (defn- resumo!

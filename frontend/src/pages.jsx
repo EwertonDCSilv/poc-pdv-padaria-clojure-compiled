@@ -40,7 +40,7 @@ function ProductActions({ product, user, detail = false }) {
 }
 
 function Products({ dados: d, usuario }) {
-  const stats = [['Produtos cadastrados', d.resumo.produtos, 'No catálogo da padaria'], ['Unidades em estoque', d.resumo.unidades, 'Prontas para o próximo pedido'], ['Estoque baixo', d.produtos.filter(p => p.estoque_baixo).length, 'Produtos com menos de 10 unidades nesta busca']];
+  const stats = [['Produtos cadastrados', d.resumo.produtos, 'No catálogo da padaria'], ['Unidades em estoque', d.resumo.unidades, `Na loja ${d.loja}`], ['Estoque baixo', d.produtos.filter(p => p.estoque_baixo).length, 'Produtos com menos de 10 unidades nesta busca']];
   return <><Heading title="Produtos">Seu catálogo organizado, do forno ao balcão.</Heading><section className="stats" aria-label="Resumo do estoque">{stats.map(([label, value, hint]) => <div className="stat" key={label}><span className="stat-label">{label}</span><strong>{value}</strong><small>{hint}</small></div>)}</section>
     <section className="panel"><div className="panel-heading"><div><h3>Catálogo de produtos</h3><p>Consulte preços e acompanhe seu estoque.</p></div><span className="tag">{d.produtos.length} produtos encontrados</span></div>
       <div className="toolbar"><form method="get" action="/produtos" className="acoes"><input name="q" aria-label="Buscar produto por nome" placeholder="Buscar produto por nome…" defaultValue={d.termo}/><button className="btn sec" type="submit">Buscar</button><a className="btn" href="/produtos/novo">+ Novo produto</a></form></div>
@@ -52,18 +52,21 @@ function Product({ dados: d, usuario }) {
   const p = d.produto;
   const errors = d.erro ? { quantidade: d.erro } : {};
   return <><Heading title={p.nome}>{p.categoria} · {moeda(p.preco)}</Heading>
-    <div className="detail-card"><p><strong>Estoque:</strong> {p.estoque} unidades · mínimo {p.estoque_minimo} {p.estoque_baixo && <span className="baixo">(abaixo do mínimo)</span>}</p><ProductActions product={p} user={usuario} detail/></div>
+    <div className="detail-card"><p><strong>Estoque em {d.loja}:</strong> {p.estoque} unidades · mínimo {p.estoque_minimo} {p.estoque_baixo && <span className="baixo">(abaixo do mínimo)</span>}</p><ProductActions product={p} user={usuario} detail/></div>
     <div className="two-columns split">
       <form className="form-card compact" method="post" action={`/produtos/${p.id}/estoque`}><h3>Lançar no estoque</h3>
         <Field name="tipo" label="Tipo" fields={d.campos} options={d.tipos_movimento.map(t => [t.valor, t.rotulo])}/>
         <Field name="quantidade" label="Quantidade" fields={d.campos} errors={errors} inputMode="numeric" required hint="No ajuste, use sinal: -3 tira, 5 põe."/>
         <Field name="motivo" label="Motivo" fields={d.campos} maxLength={200} required placeholder="Ex.: fornada das 6h"/>
         <p><button className="btn" type="submit">Lançar</button></p></form>
-      <Panel title="Livro de estoque" description="Toda entrada e saída, com quem fez e por quê.">
+      <Panel title={`Livro de estoque · ${d.loja}`} description="Toda entrada e saída desta loja, com quem fez e por quê.">
         <Table head={['QUANDO', 'TIPO', 'QTD.', 'SALDO', 'MOTIVO', 'POR']} numeric={[2, 3]} empty="Nenhum movimento registrado."
           rows={d.movimentos.map(m => [dataHora(m.criado_em), <span className={`tag mov-${m.tipo}`}>{m.tipo}</span>, m.quantidade > 0 ? `+${m.quantidade}` : m.quantidade, m.saldo, m.motivo || m.referencia, m.usuario || '—'])}/>
       </Panel>
-    </div></>;
+    </div>
+    {d.lojas?.length > 1 && <Panel title="Estoque nas lojas" description="Saldo deste produto em cada loja da rede.">
+      <Table head={['LOJA', 'ESTOQUE']} numeric={[1]} rows={d.lojas.map(l => [l.loja, <span className={l.baixo ? 'baixo' : ''}>{l.estoque}</span>])}/>
+    </Panel>}</>;
 }
 
 function ProductForm({ dados: d }) {
