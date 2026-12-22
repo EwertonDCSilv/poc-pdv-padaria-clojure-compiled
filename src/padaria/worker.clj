@@ -10,29 +10,30 @@
 ;; RECEBIDO em padaria.pedidos.status.
 ;; WORKER_MAX_CICLOS=n encerra após n polls de 1 s (útil em testes).
 (ns padaria.worker
-  (:require [clojure.string :as str]
-            [padaria.config :as config]
+  (:require [padaria.config :as config]
             [padaria.db.postgres :as pg]
             [padaria.eventos :as eventos]
             [padaria.ifood :as ifood]
-            [padaria.kafka :as kafka]))
+            [padaria.kafka :as kafka]
+            [padaria.log :as plog]
+            [padaria.trace :as trace]))
 
 (defn- log
-  [& partes]
-  (println (str/join " " partes))
-  (flush))
+  ([evento] (log evento {}))
+  ([evento campos] (plog/emitir! "padaria-worker" evento campos)))
 
 (defn- tratar!
   "Processa um registro e publica o desdobramento (status ou DLQ)."
   [db ev registro]
   (let [{:keys [resultado id pedido erros]} (ifood/processar! db registro)
-        onde (str "p" (:particao registro) "@" (:offset registro))]
+        onde (cond-> {:particao (:particao registro) :offset (:offset registro)}
+               (:traceparent registro) (assoc :trace_id (first (trace/ler-traceparent (:traceparent registro)))))]
     (case resultado
-      :novo (do (log "pedido" (:codigo pedido) "gravado id" id "total" (:total pedido) onde)
+      :novo (do (log "pedido.gravado" (assoc onde :pedido_id id :codigo (:codigo pedido) :total (:total pedido)))
                 (eventos/publicar! ev ifood/topico-status (:ifood-id pedido)
                                    (ifood/evento-status (:ifood-id pedido) "RECEBIDO")))
-      :duplicado (log "pedido" (:ifood-id pedido) "já gravado, ignorado" onde)
-      :invalido (do (log "mensagem inválida" onde (str/join "; " erros))
+      :duplicado (log "pedido.duplicado" (assoc onde :ifood_id (:ifood-id pedido)))
+      :invalido (do (log "mensagem.invalida" (assoc onde :erros (vec erros)))
                     (eventos/publicar! ev ifood/topico-dlq (:chave registro)
                                        (ifood/mensagem-dlq registro erros))))))
 
@@ -47,7 +48,7 @@
         ev (eventos/criar (:kafka cfg))
         consumidor (kafka/consumidor (:kafka cfg) (:kafka-grupo cfg) ifood/topico-pedidos)
         limite (ciclos-maximos)]
-    (log "worker consumindo" ifood/topico-pedidos "em" (:kafka cfg))
+    (log "worker.iniciado" {:topico ifood/topico-pedidos :kafka (:kafka cfg) :grupo (:kafka-grupo cfg)})
     (try
       (loop [ciclo 1]
         (let [registros (kafka/buscar! consumidor 1000)]
@@ -61,6 +62,6 @@
         (kafka/fechar! consumidor)
         (eventos/fechar! ev)
         (pg/fechar! db)
-        (log "worker encerrado")))))
+        (log "worker.encerrado")))))
 
 (-main)

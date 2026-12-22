@@ -1,7 +1,9 @@
 ;; padaria.usuarios-test — validação, autorização e hash de senha (PBKDF2 via JCA).
 (ns padaria.usuarios-test
   (:require [clojure.string :as str]
+            [padaria.controller.usuarios :as ctl]
             [padaria.model.usuario :as usuario]
+            [padaria.routes :as routes]
             [padaria.seguranca :as seg]
             [padaria.teste :refer [verificar]]))
 
@@ -39,9 +41,38 @@
     (verificar "token tem 64 dígitos hex" true (boolean (re-matches #"[0-9a-f]{64}" t)))
     (verificar "tokens não se repetem" false (= t (seg/token)))))
 
+(defn- testar-csrf-e-ip []
+  (let [sessao (apply str (repeat 32 "ab"))
+        outra (apply str (repeat 32 "cd"))
+        token (seg/csrf sessao)]
+    (verificar "token anti-CSRF: 64 hex, fixo por sessão" [64 true token]
+               [(count token) (boolean (re-matches #"[0-9a-f]{64}" token)) (seg/csrf sessao)])
+    (verificar "token anti-CSRF difere entre sessões e do próprio cookie" [true true]
+               [(not= token (seg/csrf outra)) (not= token sessao)])
+    (verificar "confere o token certo e recusa o errado, vazio ou de outra sessão" [true false false false false]
+               [(seg/csrf-confere? sessao token) (seg/csrf-confere? sessao (seg/csrf outra))
+                (seg/csrf-confere? sessao nil) (seg/csrf-confere? sessao "") (seg/csrf-confere? nil token)]))
+  (let [req (fn [confiar ip] {:config {:confiar-proxy confiar} :headers {:x-real-ip ip}})]
+    (verificar "X-Real-IP só vale com proxy confiável" [nil "10.0.0.7" "2001:db8::1"]
+               [(ctl/ip-cliente (req false "10.0.0.7")) (ctl/ip-cliente (req true " 10.0.0.7 "))
+                (ctl/ip-cliente (req true "2001:db8::1"))])
+    (verificar "X-Real-IP malformado é ignorado" [nil nil nil]
+               [(ctl/ip-cliente (req true "1.2.3.4, 5.6.7.8")) (ctl/ip-cliente (req true "<script>"))
+                (ctl/ip-cliente (req true nil))])))
+
+(defn- testar-url-login []
+  (verificar "destino padrão não leva parâmetro" ["/login" "/login"]
+             [(routes/url-login "/painel") (routes/url-login "/")])
+  (verificar "outros destinos mantêm a barra legível" "/login?proximo=/produtos/1"
+             (routes/url-login "/produtos/1"))
+  (verificar "caracteres especiais continuam codificados" "/login?proximo=/produtos/p%C3%A3o%3Fx%26y"
+             (routes/url-login "/produtos/pão?x&y")))
+
 (defn testar
   "Executa os casos de usuários e segurança."
   []
   (testar-validacao)
   (testar-autorizacao)
-  (testar-seguranca))
+  (testar-seguranca)
+  (testar-csrf-e-ip)
+  (testar-url-login))

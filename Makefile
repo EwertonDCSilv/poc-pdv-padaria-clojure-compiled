@@ -45,7 +45,7 @@ N ?= 1
 
 .PHONY: help deps deps-lock up down reset psql topics compilador build run worker tarefas sim sim-invalido \
         test smoke check ci obs-up obs-smoke interop-probes interop-fase0 interop-fase0-lock clean frontend frontend-dev \
-        imagem docker-up docker-down docker-logs docker-sim docker-smoke cache-test venda-selection-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
+        imagem stack docker-up docker-down docker-logs docker-sim docker-smoke cache-test venda-selection-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
 
 help:
 	@echo "make deps            instala os jars do deps.lock (confere SHA-256)"
@@ -77,6 +77,8 @@ help:
 	@echo ""
 	@echo "Aplicação em containers (perfil app do docker-compose.yml):"
 	@echo "make imagem          compila os binários e monta a imagem randon-cljn-app"
+	@echo "make stack PERFIS=\"infra app obs\""
+	@echo "                     sobe os perfis pedidos (infra sempre; app e obs opcionais)"
 	@echo "make docker-up       sobe infraestrutura, web, worker e tarefas; painel em"
 	@echo "                     http://127.0.0.1:8080 (WEB_PORTA muda a porta)"
 	@echo "make docker-logs     acompanha os logs de web, worker e tarefas"
@@ -202,6 +204,24 @@ APP := web frontend worker tarefas
 
 imagem:
 	docker compose --profile app build web frontend
+
+# make stack PERFIS="infra app obs": infra (PostgreSQL, Redis, Kafka, Mailpit)
+# sobe sempre e recebe os tópicos antes do worker; app monta a imagem e sobe
+# web, frontend, worker e tarefas; obs acrescenta o Grafana LGTM e liga o OTLP.
+PERFIS ?= infra app
+PERFIS_VALIDOS := infra app obs
+PERFIS_INVALIDOS := $(filter-out $(PERFIS_VALIDOS),$(PERFIS))
+STACK_ARQUIVOS := docker-compose.yml$(if $(filter obs,$(PERFIS)),:docker-compose.obs.yml)
+STACK_PERFIS := $(foreach p,$(filter-out infra,$(PERFIS)),--profile $(p))
+
+stack:
+	$(if $(PERFIS_INVALIDOS),$(error perfis desconhecidos: $(PERFIS_INVALIDOS); use $(PERFIS_VALIDOS)))
+	$(if $(filter app,$(PERFIS)),$(MAKE) imagem)
+	COMPOSE_FILE=$(STACK_ARQUIVOS) docker compose up -d --wait
+	$(MAKE) topics
+	$(if $(STACK_PERFIS),COMPOSE_FILE=$(STACK_ARQUIVOS) docker compose $(STACK_PERFIS) up -d --wait)
+	@$(if $(filter app,$(PERFIS)),echo "painel em http://127.0.0.1:$${WEB_PORTA:-8080}")
+	@$(if $(filter obs,$(PERFIS)),echo "Grafana em http://127.0.0.1:$${GRAFANA_PORTA:-3000}")
 
 docker-up: imagem up
 	docker compose --profile app up -d --wait $(APP)

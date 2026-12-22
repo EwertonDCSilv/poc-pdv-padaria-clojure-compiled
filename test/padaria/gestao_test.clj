@@ -7,7 +7,8 @@
             [padaria.model.produto :as produto]
             [padaria.model.relatorio :as relatorio]
             [padaria.repository.outbox :as outbox]
-            [padaria.teste :refer [verificar]]))
+            [padaria.teste :refer [verificar]])
+  (:import (java.nio.file Files FileSystems)))
 
 (defn- testar-periodo []
   (verificar "padrão: últimos 7 dias" {:de "2026-12-03" :ate "2026-12-09"} (relatorio/periodo {} "2026-12-09"))
@@ -52,12 +53,26 @@
     (verificar "dentro do prazo reaproveita" [:v1 false] [(:valor r2) (:novo? r2)])
     (verificar "vencido recalcula" [:v3 true] [(:valor r3) (:novo? r3)])))
 
+(defn- versoes-dos-arquivos
+  "Versões dos V<n>__*.sql de `dir`, em ordem. DirectoryStream + iterator: a
+  ponte não converte arrays nem coleções Java em seq. O Path vem de
+  FileSystems/getPath: `(.toPath (File. dir))` devolve um objeto nativo que a
+  ponte não passa à JVM (LIMITACOES.md, seção 5)."
+  [dir]
+  (with-open [ds (Files/newDirectoryStream (.getPath (FileSystems/getDefault) dir (into-array String [])))]
+    (let [it (.iterator ds)]
+      (loop [acc []]
+        (if (.hasNext it)
+          (let [nome (str (.getFileName (.next it)))
+                m (re-matches #"V(\d+)__.+\.sql" nome)]
+            (recur (if m (conj acc (Long/parseLong (second m))) acc)))
+          (vec (sort acc)))))))
+
 (defn- testar-outbox-e-migracoes []
   (verificar "recuo exponencial limitado a 5 min" [2 4 64 300 300] (mapv outbox/espera-segundos [1 2 6 9 50]))
-  (verificar "versões das migrações crescentes e sem repetição" true
-             (apply < (map :versao migracoes/migracoes)))
-  (verificar "pendentes ignora aplicadas e ordena" [2 4]
-             (mapv :versao (migracoes/pendentes [{:versao 4} {:versao 1} {:versao 2}] #{1 3}))))
+  (let [versoes (versoes-dos-arquivos (migracoes/local))]
+    (verificar "arquivos V1..Vn contíguos e sem repetição" (vec (range 1 (inc (count versoes)))) versoes)
+    (verificar "versao-atual acompanha o último arquivo" migracoes/versao-atual (last versoes))))
 
 (defn- testar-movimentos []
   (verificar "perda sai com sinal negativo" {:movimento {:tipo "perda" :quantidade -3 :motivo "queimou"}}

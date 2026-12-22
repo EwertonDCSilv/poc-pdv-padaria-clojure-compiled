@@ -56,6 +56,8 @@ WORKDIR /app
 COPY deps.lock /app/
 COPY --from=dependencias /jars/ /app/lib/
 COPY --from=compilacao /app/bin/ /app/bin/
+# Migrações Flyway, lidas de db/migracoes relativo a /app (DB_MIGRACOES).
+COPY db/migracoes/ /app/db/migracoes/
 COPY docker/app-entrypoint.sh /app/
 
 FROM runtime AS testes

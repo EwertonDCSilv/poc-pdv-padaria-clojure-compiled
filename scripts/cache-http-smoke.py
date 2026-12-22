@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Duas instâncias web: cache compartilhado, update e venda versus fechamento."""
 import concurrent.futures
+import hashlib
 import http.cookiejar
 import json
 import os
@@ -24,11 +25,22 @@ class SemRedirecionar(urllib.request.HTTPRedirectHandler):
 class Cliente:
     def __init__(self, porta):
         self.base = f"http://127.0.0.1:{porta}"
+        self.cookies = http.cookiejar.CookieJar()
         self.http = urllib.request.build_opener(
-            SemRedirecionar(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            SemRedirecionar(), urllib.request.HTTPCookieProcessor(self.cookies))
+
+    def csrf(self):
+        """Token anti-CSRF da sessão atual (padaria.seguranca/csrf), ou None."""
+        for c in self.cookies:
+            if c.name == "padaria_sessao":
+                return hashlib.sha256(b"csrf:" + bytes.fromhex(c.value)).hexdigest()
+        return None
 
     def req(self, caminho, dados=None, accept="application/json"):
-        req = urllib.request.Request(self.base + caminho, headers={"Accept": accept},
+        headers = {"Accept": accept}
+        if dados is not None and self.csrf():
+            headers["X-CSRF-Token"] = self.csrf()
+        req = urllib.request.Request(self.base + caminho, headers=headers,
                                      data=None if dados is None else urllib.parse.urlencode(dados).encode())
         try:
             r = self.http.open(req, timeout=15)

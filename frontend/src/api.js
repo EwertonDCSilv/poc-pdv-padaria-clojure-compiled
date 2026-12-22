@@ -6,10 +6,17 @@ export function apiUrl(url) {
   return target;
 }
 
+// Token anti-CSRF da sessão, devolvido pelo servidor em toda resposta de
+// usuário logado e reenviado em todo POST.
+let csrfToken = null;
+
 export async function requestPage(url, init = {}) {
   const { body, ...options } = init;
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
+  if (csrfToken && (options.method ?? 'GET').toUpperCase() !== 'GET') {
+    headers.set('X-CSRF-Token', csrfToken);
+  }
   if (body instanceof URLSearchParams) {
     headers.set('Content-Type', 'application/json');
   }
@@ -19,6 +26,8 @@ export async function requestPage(url, init = {}) {
     credentials: 'same-origin',
     headers,
   });
+  const novoToken = response.headers.get('x-csrf-token');
+  if (novoToken) csrfToken = novoToken;
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new Error('Não foi possível carregar os dados do servidor.');
   }

@@ -3,6 +3,10 @@ services:
     environment:
       PADARIA_OTLP_URL: http://otel-lgtm:4318/v1/traces
 
+  tarefas:
+    environment:
+      PADARIA_OTLP_URL: http://otel-lgtm:4318/v1/traces
+
   ci:
     environment:
       PADARIA_OTLP_URL: http://otel-lgtm:4318/v1/traces

@@ -8,16 +8,13 @@
 (ns padaria.http.server
   (:require [padaria.http.request :as request]
             [padaria.http.response :as resp]
-            [padaria.json :as json]
+            [padaria.log :as plog]
             [padaria.metricas :as metricas]
-            [padaria.trace :as trace])
-  (:import (java.time Instant)))
+            [padaria.trace :as trace]))
 
 (defn- log
   [evento campos]
-  (println (json/escrever (assoc campos :timestamp (str (Instant/now))
-                                 :servico "padaria-web" :evento evento)))
-  (flush))
+  (plog/emitir! "padaria-web" evento campos))
 
 (defn- falha-de-leitura
   "Trata um erro lançado pelo accept. Ociosidade (accept-timeout) apenas volta

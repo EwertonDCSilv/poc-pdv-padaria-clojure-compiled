@@ -1,4 +1,5 @@
-;; padaria.seguranca — hash de senha (PBKDF2) e tokens aleatórios via JCA.
+;; padaria.seguranca — hash de senha (PBKDF2), tokens aleatórios e token
+;; anti-CSRF via JCA.
 ;;
 ;; A ponte JVM copia as alterações de SecureRandom.nextBytes de volta para o buffer nativo.
 (ns padaria.seguranca
@@ -30,6 +31,31 @@
   "Token aleatório de 32 bytes em hexadecimal (64 caracteres)."
   []
   (.formatHex (hex) (bytes-aleatorios 32)))
+
+(def ^:private prefixo-csrf
+  "\"csrf:\" em hexadecimal: os bytes entram no SHA-256 sem conversão de texto
+  pela ponte (String é do registro nativo)."
+  "637372663a")
+
+(defn csrf
+  "Token anti-CSRF da sessão: SHA-256 de \"csrf:\" seguido dos 32 bytes do
+  token de sessão (hex). Fixo durante a sessão, não precisa de tabela e não
+  revela o token do cookie HttpOnly."
+  [token-sessao]
+  (let [h (hex)
+        md (MessageDigest/getInstance "SHA-256")]
+    (.update md (.parseHex h prefixo-csrf))
+    (.formatHex h (.digest md (.parseHex h token-sessao)))))
+
+(defn csrf-confere?
+  "Verdadeiro se `recebido` é o token anti-CSRF da sessão. Comparação em tempo
+  constante (MessageDigest/isEqual)."
+  [token-sessao recebido]
+  (boolean
+   (and (string? token-sessao) (re-matches #"[0-9a-f]{64}" token-sessao)
+        (string? recebido) (re-matches #"[0-9a-f]{64}" recebido)
+        (let [h (hex)]
+          (MessageDigest/isEqual (.parseHex h (csrf token-sessao)) (.parseHex h recebido))))))
 
 (defn- derivar
   "Chave PBKDF2 (byte[]) da `senha` com o sal `sal` (byte[])."

@@ -27,7 +27,11 @@ command -v jq >/dev/null || { echo "smoke: precisa do jq"; exit 1; }
 port="${SMOKE_PORT:-18181}"
 base="http://127.0.0.1:${port}"
 admin_email="${ADMIN_EMAIL:-admin@padaria.local}"
-admin_senha="${ADMIN_SENHA:-padaria123}"
+if [[ -n "${ADMIN_SENHA_FILE:-}" && -z "${ADMIN_SENHA:-}" ]]; then
+  admin_senha="$(tr -d '[:space:]' < "${ADMIN_SENHA_FILE}")"
+else
+  admin_senha="${ADMIN_SENHA:-padaria123}"
+fi
 tmp="$(mktemp -d)"
 log="${tmp}/web.log"
 adm="${tmp}/admin.cookies"
@@ -54,10 +58,22 @@ esperar() {
   fi
 }
 
+# csrf COOKIES -> token anti-CSRF da sessão do jar: SHA-256 de "csrf:" e dos
+# bytes do token de sessão (padaria.seguranca/csrf). Vazio sem sessão.
+csrf() {
+  local t
+  t="$(awk -F'\t' '$6 == "padaria_sessao" {print $7}' "$1" 2>/dev/null | tail -1)"
+  [[ -n "${t}" ]] && python3 -c 'import hashlib, sys
+print(hashlib.sha256(b"csrf:" + bytes.fromhex(sys.argv[1])).hexdigest())' "${t}"
+  return 0
+}
+
 # req COOKIES MÉTODO CAMINHO [DADOS] [TRACEPARENT] -> código e destino sem a base
 req() {
-  local jar="$1" metodo="$2" caminho="$3"
+  local jar="$1" metodo="$2" caminho="$3" token
   local args=(-s -o /dev/null -w '%{http_code} %{redirect_url}' -b "${jar}" -c "${jar}" -X "${metodo}")
+  token="$(csrf "${jar}")"
+  [[ "${metodo}" == POST && -n "${token}" && -z "${SEM_CSRF:-}" ]] && args+=(-H "X-CSRF-Token: ${token}")
   [[ $# -ge 4 ]] && args+=(--data "$4")
   [[ $# -ge 5 ]] && args+=(-H "traceparent: $5")
   curl "${args[@]}" "${base}${caminho}" | sed "s#${base}##; s/ $//"
@@ -76,11 +92,13 @@ login() { # COOKIES EMAIL SENHA -> código HTTP
 }
 
 pelo_menos_um() { [[ "$1" -ge 1 ]] && echo 1 || echo 0; }
+# eventos ARQUIVO FILTRO-JQ -> quantas linhas JSON do log passam no filtro
+eventos() { jq -Rn "[inputs | fromjson? | select($2)] | length" "$1"; }
 
 # json COOKIES CAMINHO FILTRO-JQ [DADOS] -> valor extraído da resposta JSON
 json() {
   local args=(-s -b "$1" -H 'Accept: application/json')
-  [[ $# -ge 4 ]] && args+=(--data "$4")
+  [[ $# -ge 4 ]] && args+=(--data "$4" -H "X-CSRF-Token: $(csrf "$1")")
   curl "${args[@]}" "${base}$2" | jq -r "$3"
 }
 
@@ -122,7 +140,8 @@ esperar "log JSON correlaciona HTTP sem query string" true \
   "$(jq -Rsr --arg id "$trace" 'split("\n") | map(try fromjson catch empty) |
     any(.evento == "http.resposta" and .trace_id == $id and .caminho == "/health" and
         .status == 200 and (.duracao_us >= 0))' "$log")"
-esperar "sem sessão vai para o login" "303 /login?proximo=%2Fprodutos%2F1" "$(req "${adm}" GET /produtos/1)"
+esperar "sem sessão vai para o login" "303 /login?proximo=/produtos/1" "$(req "${adm}" GET /produtos/1)"
+esperar "painel sem sessão vai para o login sem parâmetro" "303 /login" "$(req "${adm}" GET /painel)"
 esperar "página de login" 200 "$(codigo "${adm}" GET /login)"
 esperar "login fornece dados para o React" 1 \
   "$(curl -s -H 'Accept: application/json' "${base}/login" | grep -c '"pagina":"login"')"
@@ -135,6 +154,18 @@ esperar "token forjado é ignorado" 303 \
 bloqueio="bloqueio-$$@padaria.local"
 for _ in 1 2 3 4 5; do login "${tmp}/bloqueio.cookies" "${bloqueio}" errada >/dev/null; done
 esperar "6ª tentativa do mesmo e-mail é bloqueada" 429 "$(login "${tmp}/bloqueio.cookies" "${bloqueio}" errada)"
+token_adm="$(csrf "${adm}")"
+esperar "CSRF: header da resposta traz o token da sessão" "${token_adm}" \
+  "$(curl -s -D - -o /dev/null -b "${adm}" "${base}/painel" | tr -d '\r' | awk -F': ' 'tolower($1) == "x-csrf-token" {print $2}')"
+esperar "CSRF: formulário POST do HTML recebe o campo oculto" 1 \
+  "$(pelo_menos_um "$(pagina "${adm}" /usuarios | grep -c "name=\"_csrf\" value=\"${token_adm}\"")")"
+esperar "CSRF: POST autenticado sem token é recusado" 403 \
+  "$(SEM_CSRF=1 codigo "${adm}" POST /produtos 'nome=CSRF&categoria=X&preco=1&estoque=1')"
+esperar "CSRF: token de outra sessão é recusado" 403 \
+  "$(curl -s -o /dev/null -w '%{http_code}' -b "${adm}" -H "X-CSRF-Token: $(printf 'b%.0s' {1..64})" \
+     --data 'nome=CSRF&categoria=X&preco=1&estoque=1' "${base}/produtos")"
+esperar "CSRF: campo _csrf do formulário também vale" "303 /produtos?msg=criado" \
+  "$(SEM_CSRF=1 req "${adm}" POST /produtos "nome=CSRF+$$&categoria=Doces&preco=1&estoque=1&_csrf=${token_adm}")"
 esperar "bloqueio não afeta outro e-mail" 401 "$(login "${tmp}/bloqueio.cookies" "outro-$$@padaria.local" errada)"
 
 echo "== prontidão e métricas"
@@ -155,7 +186,8 @@ json="$(curl -s -b "${adm}" -H 'Accept: application/json' "${base}/produtos")"
 esperar "produtos fornece dados para o React" 1 "$(grep -c '"pagina":"produtos"' <<<"${json}")"
 esperar "JSON não expõe senhas" 0 "$(grep -c 'senha_hash\|"senha"' <<<"${json}" || true)"
 esperar "JSON entrega erros dos campos" 1 \
-  "$(curl -s -b "${adm}" -H 'Accept: application/json' --data 'nome=&categoria=X&preco=a&estoque=-1' "${base}/produtos" | grep -c '"erros":{')"
+  "$(curl -s -b "${adm}" -H 'Accept: application/json' -H "X-CSRF-Token: $(csrf "${adm}")" \
+    --data 'nome=&categoria=X&preco=a&estoque=-1' "${base}/produtos" | grep -c '"erros":{')"
 esperar "criar inválido" 422 "$(codigo "${adm}" POST /produtos 'nome=&categoria=X&preco=a&estoque=-1')"
 esperar "criar" "303 /produtos?msg=criado" \
   "$(req "${adm}" POST /produtos "nome=${nome_url}&categoria=Doces&preco=3%2C25&estoque=7")"
@@ -191,8 +223,11 @@ antes="$(ultimo_pedido)"
 esperar "simular publica no Kafka" "303 /pedidos?msg=simulado" "$(req "${atd}" POST /pedidos/simular)"
 "${sim}" 1 --invalido >/dev/null
 WORKER_MAX_CICLOS="${SMOKE_WORKER_CICLOS:-6}" "${worker}" >"${tmp}/worker.log" 2>&1
-esperar "worker processou o pedido (novo ou idempotente)" 1 "$(pelo_menos_um "$(grep -Ec 'gravado id|já gravado, ignorado' "${tmp}/worker.log")")"
-esperar "malformada foi para a DLQ" 1 "$(pelo_menos_um "$(grep -c 'mensagem inválida' "${tmp}/worker.log")")"
+esperar "worker processou o pedido (novo ou idempotente)" 1 \
+  "$(pelo_menos_um "$(eventos "${tmp}/worker.log" '.evento == "pedido.gravado" or .evento == "pedido.duplicado"')")"
+esperar "malformada foi para a DLQ" 1 "$(pelo_menos_um "$(eventos "${tmp}/worker.log" '.evento == "mensagem.invalida"')")"
+esperar "worker: toda linha do log é JSON do serviço" 0 \
+  "$(jq -Rn '[inputs | select(length > 0) | (fromjson? // {}) | select(.servico != "padaria-worker")] | length' "${tmp}/worker.log")"
 pedido="$(ultimo_pedido)"
 esperar "pedido novo no painel" 1 "$([[ -n "${pedido}" && "${pedido}" != "${antes}" ]] && echo 1 || echo 0)"
 esperar "pedido chega RECEBIDO" 1 "$(pagina "${atd}" "/pedidos/${pedido}" | grep -c 'class="tag RECEBIDO')"
@@ -361,7 +396,28 @@ esperar "troca de senha confere a atual" 422 "$(codigo "${atd}" POST /conta/senh
 
 echo "== tarefas (outbox -> Kafka + e-mail)"
 TAREFAS_MAX_CICLOS="${SMOKE_TAREFAS_CICLOS:-3}" TAREFAS_INTERVALO_S=1 TAREFAS_DIARIAS=nao "${tarefas}" >"${tmp}/tarefas.log" 2>&1
-esperar "lembrete da véspera enfileirado" 1 "$(grep -c "lembrete da encomenda ${enc} " "${tmp}/tarefas.log")"
+esperar "lembrete da véspera enfileirado" 1 \
+  "$(eventos "${tmp}/tarefas.log" ".evento == \"lembrete.enfileirado\" and .encomenda_id == ${enc}")"
+esperar "tarefas: toda linha do log é JSON do serviço" 0 \
+  "$(jq -Rn '[inputs | select(length > 0) | (fromjson? // {}) | select(.servico != "padaria-tarefas")] | length' "${tmp}/tarefas.log")"
+esperar "relay continua o trace da venda no log" 1 \
+  "$(pelo_menos_um "$(eventos "${tmp}/tarefas.log" ".evento == \"outbox.entregue\" and .trace_id == \"${trace_venda}\"")")"
+if [[ -n "${PADARIA_TEMPO_URL:-}" ]]; then
+  relay_achado=false
+  for _ in $(seq 1 30); do
+    if curl -fsS --max-time 2 "${PADARIA_TEMPO_URL}/api/traces/${trace_venda}" 2>/dev/null |
+      jq -e '[(.batches // .resourceSpans)[]?
+               | ((.resource.attributes[]? | select(.key == "service.name") | .value.stringValue) // "") as $svc
+               | .scopeSpans[]?.spans[]? | . + {servico: $svc}] as $spans
+             | any($spans[]; .servico == "padaria-tarefas" and .name == "outbox kafka padaria.vendas" and
+                 (.parentSpanId as $pai | any($spans[]; .servico == "padaria-web" and .name == "HTTP POST" and .spanId == $pai)))' >/dev/null; then
+      relay_achado=true
+      break
+    fi
+    sleep 1
+  done
+  esperar "Tempo: relay da outbox no mesmo trace, filho do POST da venda" true "$relay_achado"
+fi
 esperar "outbox entregue" 0 "$(json "${adm}" /painel '.dados.outbox.pendentes')"
 emails="$(curl -s "${mailpit}/search?query=to:${cliente_email}" | jq -r '[.messages[].Subject] | sort | join("|")')"
 esperar "e-mails ao cliente no Mailpit" \

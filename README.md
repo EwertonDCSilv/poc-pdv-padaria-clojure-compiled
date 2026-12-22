@@ -288,7 +288,8 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 | Dinheiro e datas | `BigDecimal`, `NumberFormat` pt-BR e `java.time` |
 | QR Code | zxing 3.5.4 (`QRCodeWriter`), convertido em caminho SVG |
 | E-mail | Jakarta Mail 2.1 com Eclipse Angus Mail 2.0; Mailpit 1.21 em Docker no desenvolvimento |
-| Esquema | `db/init.sql` e migrações versionadas em Clojure, aplicadas na subida com `pg_advisory_lock` |
+| Esquema | `db/init.sql` e migrações SQL versionadas com Flyway 13.14 (`db/migracoes/`), aplicadas na subida |
+| Conexões | Pool HikariCP 7.1 (3 conexões, espera de 2 s; `DB_POOL_MAX`, `DB_POOL_TIMEOUT_MS`), com reconexão após restart do banco |
 | Interface | React 19 + CSS responsivo, compilados em arquivos estáticos com esbuild |
 
 As bibliotecas Java rodam numa JVM que o binário carrega na primeira chamada
@@ -528,22 +529,35 @@ A imagem v0.0.4 já oferece keep-alive HTTP/1.1 por padrão. O
 [comparativo de conexões persistentes](docs/keepalive.md) comprova o reuso do
 socket e mede explicitamente `Connection: keep-alive` e `Connection: close`.
 
-O web emite uma linha JSON por resposta com `trace_id`, status, método,
-caminho sem query string e duração do handler. Se o cliente envia um
-`traceparent` W3C válido, o log reutiliza o ID do trace. Toda resposta HTTP
-processada pelo handler devolve o ID de correlação em `X-Trace-Id`.
+Web, worker e tarefas escrevem em stdout uma linha JSON por evento
+(`padaria.log`), com `timestamp` UTC, `servico` e `evento`. O web registra
+cada resposta com `trace_id`, status, método, caminho sem query string e
+duração do handler. Se o cliente envia um `traceparent` W3C válido, o log
+reutiliza o ID do trace. Toda resposta HTTP processada pelo handler devolve o
+ID de correlação em `X-Trace-Id`. Os logs não levam SQL, parâmetros, senhas
+nem endereços de e-mail.
+
+O contexto W3C segue o caminho assíncrono mesmo sem SDK: cada mensagem da
+outbox guarda o `traceparent` da requisição que a criou (coluna
+`outbox.traceparent`, migração 6). O `padaria-tarefas` continua esse trace
+ao entregar (evento `outbox.entregue` com o mesmo `trace_id`) e envia o
+`traceparent` como header da mensagem Kafka. O worker registra o `trace_id`
+dos registros que chegam com o header.
 
 ### Observabilidade em Docker
 
 `make obs-up` sobe a aplicação com o perfil `obs`. O Grafana abre em
 `http://127.0.0.1:3000`; use `GRAFANA_PORTA` para escolher outra porta.
-O web envia spans HTTP e JDBC por OTLP HTTP ao Collector. No Grafana,
+O web envia spans HTTP e JDBC por OTLP HTTP ao Collector, e o tarefas envia
+o span `outbox kafka <tópico>` (PRODUCER) do relay, filho do span HTTP que
+gravou a mensagem. No Grafana,
 consulte o ID de `X-Trace-Id` na fonte Tempo. A configuração de
 desenvolvimento usa o Grafana LGTM com dados persistidos em volume.
 [Documentação do Grafana LGTM](https://grafana.com/docs/opentelemetry/docker-lgtm/)
 
 `make obs-smoke` roda em uma stack Docker isolada e consulta o Tempo para
-conferir o span HTTP e o span JDBC filho de uma venda. A stack padrão
+conferir, no trace de uma venda, o span HTTP, o span JDBC filho e o span do
+relay da outbox emitido pelo `padaria-tarefas`. A stack padrão
 mantém o SDK desativado até que `PADARIA_OTLP_URL` receba a URL completa
 do endpoint `/v1/traces`.
 
@@ -560,6 +574,8 @@ Variáveis de ambiente e valores padrão:
 | `PORT` | `8080` |
 | `DB_URL` | `jdbc:postgresql://127.0.0.1:5544/padaria` |
 | `DB_USER` / `DB_PASSWORD` | `padaria` |
+| `DB_POOL_MAX` / `DB_POOL_TIMEOUT_MS` | `3` / `2000` (pool HikariCP; espera máxima por conexão) |
+| `DB_MIGRACOES` | `db/migracoes` (diretório das migrações Flyway, relativo ao diretório de trabalho) |
 | `REDIS_URL` | `redis://127.0.0.1:6380/0` (no Compose: `redis://redis:6379/0`) |
 | `CACHE_ATIVO` / `CACHE_PREFIXO` | `true` / `padaria:v4`; `false` desliga o cache |
 | `KAFKA_BOOTSTRAP` | `127.0.0.1:9094` |
@@ -670,10 +686,15 @@ stateDiagram-v2
 ### Esquema e auditoria
 
 - **Esquema.** `db/init.sql` cria as tabelas iniciais num volume novo. As
-  migrações de `padaria.db.migracoes` são aplicadas na subida do web e do
-  `padaria-tarefas`, cada uma numa transação, e um `pg_advisory_lock` impede
-  que dois processos as apliquem juntos. As versões aplicadas ficam em
-  `schema_migracoes`.
+  migrações `db/migracoes/V<n>__<descricao>.sql` são aplicadas pelo Flyway na
+  subida do web e do `padaria-tarefas`, cada uma numa transação e com o lock
+  do próprio Flyway. As versões ficam em `flyway_schema_history`; uma
+  migração aplicada nunca é editada (o checksum muda e a subida falha).
+  Ao adotar o Flyway, um banco que já tinha `schema_migracoes` (V1–V5 do
+  mecanismo anterior) recebe baseline na maior versão registrada ali; um
+  banco novo recebe baseline 0 e aplica V1 em diante. Ao criar uma versão,
+  atualize `padaria.db.migracoes/versao-atual`: `/ready` compara o banco com
+  ela e o teste unitário confere os arquivos.
 - **Auditoria.** A tabela `auditoria` registra:
   - login, falha de login, bloqueio por tentativas e logout;
   - lojas, terminais (criação e desativação) e promoções (criação, ativação);
@@ -758,13 +779,23 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 - **Sessão.** É um token aleatório de 32 bytes (hex), guardado na tabela
   `sessoes` com validade de 8 h, junto com o terminal escolhido no PDV. O cookie `padaria_sessao` é `HttpOnly`,
   `SameSite=Lax`.
+- **CSRF.** Todo POST de rota autenticada exige o token anti-CSRF da sessão,
+  no campo `_csrf` ou no header `X-CSRF-Token`; sem ele, 403. O token é o
+  SHA-256 de `csrf:` seguido dos bytes do token de sessão: fica fixo durante a
+  sessão, não precisa de tabela e não revela o cookie. Toda resposta a um
+  usuário logado devolve o token em `X-CSRF-Token` (o React o reenvia), e os
+  formulários POST do HTML recebem o campo oculto depois do cache HTTP.
 - **Senhas.** São guardadas como
   `pbkdf2-sha256$120000$sal$hash`. A comparação é em tempo constante, e
   quando o e-mail não existe o hash é calculado mesmo assim, para não revelar
   isso pelo tempo de resposta.
 - **Tentativas.** Após 5 senhas erradas para o mesmo e-mail em 15 min, o login
   responde 429 sem calcular o PBKDF2, e o bloqueio fica na auditoria. Um login
-  certo zera a contagem.
+  certo zera a contagem do e-mail. Atrás de um proxy confiável
+  (`PADARIA_CONFIAR_PROXY=true`, ligado no Compose, onde o nginx sobrescreve
+  `X-Real-IP`), 20 senhas erradas do mesmo IP em 15 min, para qualquer
+  e-mail, também bloqueiam aquele IP. Sem proxy confiável o header é
+  ignorado, porque qualquer cliente poderia forjá-lo.
 - **Respostas de acesso.** Rota protegida sem sessão responde 303 para
   `/login?proximo=…`. Papel insuficiente responde 403. Um e-mail duplicado é
   detectado pelo SQLState 23505.
@@ -773,7 +804,7 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 
 | Método | Caminho | Acesso | Ação |
 |---|---|---|---|
-| GET | `/health` | público | `ok` se o banco responde, senão 503 |
+| GET | `/health` | público | liveness: `ok` enquanto o processo atende, sem consultar o banco |
 | GET | `/ready` | público | JSON com banco, versão do esquema e outbox; 503 se o banco cai ou falta migração |
 | GET | `/metrics` | público | métricas no formato de texto do Prometheus |
 | GET | `/` | público | redireciona para `/painel` |
@@ -854,8 +885,8 @@ src/padaria/
   repository/              SQL de produtos, usuários, pedidos, estoque (livro), caixa,
                            vendas, lojas, promoções, encomendas, outbox, auditoria e relatórios
   view/                    HTML sem JavaScript, com componentes comuns
-  db/postgres.clj          adaptador JDBC: linhas viram mapas, transações, SQLState
-  db/migracoes.clj         migrações versionadas com pg_advisory_lock
+  db/postgres.clj          adaptador JDBC sobre pool HikariCP: linhas viram mapas, transações, SQLState
+  db/migracoes.clj         Flyway: baseline sobre schema_migracoes e versão esperada
   kafka.clj                produtor e consumidor (Properties, poll, commitSync)
   eventos.clj              produtor preguiçoso compartilhado pelo processo
   ifood.clj                tópicos, evento simulado, processamento e DLQ
@@ -887,6 +918,7 @@ docker/compilador.Dockerfile  imagem do compilador: a publicada no GHCR mais o J
 docker/app.Dockerfile      imagem da aplicação: binários, jars e front sobre o JRE 21
 docker/app-entrypoint.sh   escolhe o binário, ajusta o classpath e sobe o socat do web
 db/init.sql                esquema e dados iniciais (as migrações completam o esquema)
+db/migracoes/              migrações Flyway V<n>__<descricao>.sql
 docs/assets/               marca do compilador e referência da sua origem
 ```
 

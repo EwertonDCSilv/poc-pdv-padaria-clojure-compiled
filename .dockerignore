@@ -1,6 +1,10 @@
 # Envie fontes e manifests. Artefatos locais são gerados dentro do build.
 *
 !deps.lock
+!db/
+db/*
+!db/migracoes/
+!db/migracoes/**
 !deps/
 !deps/pom.xml
 !docker/

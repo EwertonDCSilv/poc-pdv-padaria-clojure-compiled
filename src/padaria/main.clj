@@ -2,6 +2,7 @@
 (ns padaria.main
   (:require [clojure.string :as str]
             [padaria.config :as config]
+            [padaria.log :as plog]
             [padaria.db.migracoes :as migracoes]
             [padaria.db.postgres :as pg]
             [padaria.eventos :as eventos]
@@ -17,8 +18,7 @@
   (when (zero? (usuarios/contar db))
     (usuarios/criar! db {:nome "Administrador" :email (str/lower-case (:admin-email cfg))
                          :senha (:admin-senha cfg) :papel "admin"})
-    (println "usuário inicial criado:" (:admin-email cfg) "(troque a senha padrão)")
-    (flush)))
+    (plog/emitir! "padaria-web" "usuario.admin_criado" {:aviso "troque a senha padrão (ADMIN_SENHA)"})))
 
 (defn -main
   "Carrega a configuração, aplica as migrações, garante o admin e serve HTTP
@@ -30,8 +30,7 @@
     (try
       (let [novas (migracoes/aplicar! db)]
         (when (seq novas)
-          (println "migrações aplicadas:" (str/join ", " novas))
-          (flush)))
+          (plog/emitir! "padaria-web" "migracoes.aplicadas" {:versoes novas})))
       (garantir-admin! db cfg)
       (trace/iniciar! (System/getenv "PADARIA_OTLP_URL"))
       (server/iniciar! (:porta cfg) (routes/handler {:db db :eventos ev :config cfg}))

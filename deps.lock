@@ -1,5 +1,5 @@
 # Gerado por make deps-lock. SHA-256 por jar do classpath.
-# pom-sha256 052be26de2c67cec475105fedfab0f47404ce3f41bef5ed50158742372b6db79
+# pom-sha256 1b85c0677d79bb54fcdd826fb7cfb93ca92c61837f3eef7d8195a4b2cf9a539a
 at/yawk/lz4/lz4-java/1.11.2/lz4-java-1.11.2.jar 8a7458657938e9b692224db83aac458c13abd7a59ab75c3d3b08bd2233a646a2
 br/com/caelum/stella/caelum-stella-core/2.2.2/caelum-stella-core-2.2.2.jar c7af8fe67c6172dbf2dd47dee35c93f7efb2b09514948dc13f8498c70072a0af
 com/fasterxml/jackson/core/jackson-annotations/2.23/jackson-annotations-2.23.jar e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c
@@ -13,6 +13,7 @@ com/squareup/okhttp3/okhttp-jvm/5.5.1/okhttp-jvm-5.5.1.jar 4039527bd1f2e40b66e20
 com/squareup/okio/okio-jvm/3.18.1/okio-jvm-3.18.1.jar b97b640557a650d15411f2be29aef558c4e422a83653cb18ba494311dbed18be
 com/sun/istack/istack-commons-runtime/3.0.8/istack-commons-runtime-3.0.8.jar 4ffabb06be454a05e4398e20c77fa2b6308d4b88dfbef7ca30a76b5b7d5505ef
 com/sun/xml/fastinfoset/FastInfoset/1.2.16/FastInfoset-1.2.16.jar 056f3a1e144409f21ed16afc26805f58e9a21f3fce1543c42d400719d250c511
+com/zaxxer/HikariCP/7.1.0/HikariCP-7.1.0.jar 2be45c641b841e81df87292e181f2c203500c5f0e9a1676f135927387f3cf40b
 io/opentelemetry/opentelemetry-api/1.68.0/opentelemetry-api-1.68.0.jar 921398d19e2723a356a4e86442daa8e7cb3d8edd84e97e44f5e34807e9b46c2a
 io/opentelemetry/opentelemetry-common/1.68.0/opentelemetry-common-1.68.0.jar c69addeb5de9c96c4ca036ed6935f21c12949032d2798698d76c5931f2b4bc2a
 io/opentelemetry/opentelemetry-context/1.68.0/opentelemetry-context-1.68.0.jar 9ca2a322fbe6736c610086e2fecec8d292daca6fd755bd5670f751bb373c2b70
@@ -33,6 +34,9 @@ org/apache/kafka/kafka-clients/4.4.0/kafka-clients-4.4.0.jar 1ab07317eb663324139
 org/checkerframework/checker-qual/3.55.1/checker-qual-3.55.1.jar 857658c8bdcbff794949a8d9922f88d63ee3751c203c7cd7d21ea97f9e745288
 org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2.jar 6dd3bcffc22bce83b07376a0e2e094e4964a3195d4118fb43e380ef35436cc1e
 org/eclipse/angus/angus-mail/2.0.3/angus-mail-2.0.3.jar 6b5b6fc2ba633c53733d829c56cae51d343fb1eadee3e17b8eea01a49edc72d3
+org/flywaydb/flyway-core/13.14.0/flyway-core-13.14.0.jar 614b90be5f17c46e9a2628123d30fc5ebca1c8ddd1e7408dc07bcd527ec7b22f
+org/flywaydb/flyway-database-cockroachdb/13.14.0/flyway-database-cockroachdb-13.14.0.jar 0cf4026e6a447fbbdf415d2910f70eead443c9842a3a2a4190f0551380e069e6
+org/flywaydb/flyway-database-postgresql/13.14.0/flyway-database-postgresql-13.14.0.jar 2325f12225a0517adabbf62b5d2557651ea046aed264852f01aa3a25d5667b32
 org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.jar e6e0a1e89fb6ff786279e6a0082d5cef52dc2ebe67053d041800737652b4fd1b
 org/glassfish/jaxb/txw2/2.3.2/txw2-2.3.2.jar 4a6a9f483388d461b81aa9a28c685b8b74c0597993bf1884b04eddbca95f48fe
 org/jetbrains/annotations/13.0/annotations-13.0.jar ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478

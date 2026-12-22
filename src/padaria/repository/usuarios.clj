@@ -77,6 +77,22 @@
 
 (def minutos-bloqueio 15)
 
+(def limite-falhas-ip
+  "Senhas erradas a partir do mesmo IP (qualquer e-mail) que bloqueiam o IP
+  por `minutos-bloqueio`. Mais alto que o limite por e-mail: uma loja inteira
+  pode sair pelo mesmo endereço."
+  20)
+
+(defn falhas-recentes-ip
+  "Senhas erradas a partir de `ip` nos últimos `minutos-bloqueio` minutos; 0
+  sem IP conhecido."
+  [db ip]
+  (if ip
+    (:n (pg/consultar-um db (str "SELECT COUNT(*) AS n FROM login_falhas WHERE ip = ?"
+                                 " AND criado_em > now() - make_interval(mins => ?::int)")
+                         [ip minutos-bloqueio]))
+    0))
+
 (defn falhas-recentes
   "Senhas erradas para `email` nos últimos `minutos-bloqueio` minutos."
   [db email]
@@ -85,10 +101,11 @@
                        [email minutos-bloqueio])))
 
 (defn registrar-falha!
-  "Conta uma senha errada para `email` e descarta falhas com mais de um dia."
-  [db email]
+  "Conta uma senha errada para `email` (e `ip`, quando conhecido) e descarta
+  falhas com mais de um dia."
+  [db email ip]
   (pg/executar! db "DELETE FROM login_falhas WHERE criado_em < now() - interval '1 day'" [])
-  (pg/executar! db "INSERT INTO login_falhas (email) VALUES (?)" [email]))
+  (pg/executar! db "INSERT INTO login_falhas (email, ip) VALUES (?, ?)" [email ip]))
 
 (defn limpar-falhas!
   "Zera as falhas de `email` depois de um login certo."

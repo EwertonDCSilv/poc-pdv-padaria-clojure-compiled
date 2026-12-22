@@ -87,7 +87,9 @@
     a))
 
 (defn- no
-  "JsonNode equivalente ao valor Clojure `x`. BigDecimal (handle) vira número."
+  "JsonNode equivalente ao valor Clojure `x`. BigDecimal (handle) vira número.
+  O handle é reconhecido por `class`: no compilador 82c07e0,
+  `(instance? BigDecimal x)` devolve false (LIMITACOES.md, seção Interop)."
   [f x]
   (cond
     (nil? x) (.nullNode f)
@@ -97,8 +99,8 @@
     (keyword? x) (.textNode f (name x))
     (boolean? x) (.booleanNode f x)
     (integer? x) (.numberNode f x)
-    (instance? BigDecimal x) (.numberNode f x)
     (number? x) (.numberNode f x)
+    (= BigDecimal (class x)) (.numberNode f x)
     :else (.textNode f (str x))))
 
 (defn decimal

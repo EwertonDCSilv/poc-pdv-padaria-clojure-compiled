@@ -32,6 +32,11 @@ def cmd(args, timeout=45, check=True):
     return p
 
 
+def csrf(cookie):
+    """Token anti-CSRF da sessão "padaria_sessao=<hex>" (padaria.seguranca/csrf)."""
+    return hashlib.sha256(b"csrf:" + bytes.fromhex(cookie.split("=", 1)[1])).hexdigest()
+
+
 def ms(valor):
     m = re.match(r"([\d.]+)(us|ms|s|m)$", valor)
     return float(m[1]) * {"us": .001, "ms": 1, "s": 1000, "m": 60000}[m[2]] if m else None
@@ -77,6 +82,8 @@ class Ensaio:
         headers = {"Accept": "application/json", "Connection": "keep-alive" if conexao else "close"}
         if auth and self.cookie:
             headers["Cookie"] = self.cookie
+            if data is not None:
+                headers["X-CSRF-Token"] = csrf(self.cookie)
         if data is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
         c = conexao or http.client.HTTPConnection("127.0.0.1", web["porta"], timeout=timeout)

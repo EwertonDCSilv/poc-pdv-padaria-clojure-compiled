@@ -31,30 +31,51 @@
   [req]
   (pagina-login req 200 {:proximo (get-in req [:query :proximo] "/painel")}))
 
+(defn ip-cliente
+  "IP do cliente informado pelo proxy confiável (X-Real-IP), ou nil. Sem
+  PADARIA_CONFIAR_PROXY o header é ignorado; valores que não parecem IPv4 ou
+  IPv6 também."
+  [req]
+  (when (get-in req [:config :confiar-proxy])
+    (let [ip (str/trim (str (get-in req [:headers :x-real-ip])))]
+      (when (and (<= 2 (count ip) 45) (re-matches #"[0-9A-Fa-f:.]+" ip))
+        ip))))
+
 (defn- bloqueado
-  "POST /login com o e-mail bloqueado: 429 sem conferir a senha."
-  [req email proximo]
-  (aud/registrar! (:db req) nil "sessao.bloqueada" nil nil (str "e-mail " email))
+  "POST /login com o e-mail ou o IP bloqueado: 429 sem conferir a senha."
+  [req email proximo motivo]
+  (aud/registrar! (:db req) nil "sessao.bloqueada" nil nil
+                  (if (= motivo :ip) (str "ip " (ip-cliente req)) (str "e-mail " email)))
   (pagina-login req 429 {:email email :proximo proximo
-                         :erro (str "Muitas tentativas para este e-mail. Aguarde "
+                         :erro (str (if (= motivo :ip)
+                                      "Muitas tentativas a partir deste endereço. Aguarde "
+                                      "Muitas tentativas para este e-mail. Aguarde ")
                                     repo/minutos-bloqueio " minutos e tente de novo.")}))
 
 (defn login
   "POST /login — confere a senha (PBKDF2) e abre a sessão por cookie. Depois
-  de `repo/limite-falhas` senhas erradas para o mesmo e-mail, recusa com 429
-  por `repo/minutos-bloqueio` minutos, sem calcular o PBKDF2."
+  de `repo/limite-falhas` senhas erradas para o mesmo e-mail, ou de
+  `repo/limite-falhas-ip` a partir do mesmo IP (com proxy confiável), recusa
+  com 429 por `repo/minutos-bloqueio` minutos, sem calcular o PBKDF2."
   [req]
   (let [{:keys [senha proximo]} (:form req)
         email (str/trim (str (get-in req [:form :email])))
-        db (:db req)]
-    (if (>= (repo/falhas-recentes db email) repo/limite-falhas)
-      (bloqueado req email proximo)
+        db (:db req)
+        ip (ip-cliente req)]
+    (cond
+      (>= (repo/falhas-recentes-ip db ip) repo/limite-falhas-ip)
+      (bloqueado req email proximo :ip)
+
+      (>= (repo/falhas-recentes db email) repo/limite-falhas)
+      (bloqueado req email proximo :email)
+
+      :else
       (if-let [u (repo/autenticar db email (str senha))]
         (do (repo/limpar-falhas! db email)
             (aud/registrar! db u "sessao.login" "usuario" (:id u) nil)
             (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
                              cookie-sessao (repo/abrir-sessao! db (:id u)) duracao-sessao))
-        (do (repo/registrar-falha! db email)
+        (do (repo/registrar-falha! db email ip)
             (aud/registrar! db nil "sessao.falha" nil nil (str "e-mail " email))
             (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."}))))))
 

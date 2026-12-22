@@ -1,8 +1,10 @@
 # Limitações encontradas
 
-Referência atual de 11/12/2026: imagem Docker `clojure-compiler:edge` da
-`master` no commit `628676d`, fixada por digest em
-`docker/compilador.Dockerfile`. **DONE** indica que a limitação descrita foi
+Referência atual de 22/12/2026: imagem Docker `clojure-compiler:edge` da
+`master` no commit `82c07e0`, fixada por digest em
+`docker/compilador.Dockerfile`. As observações abaixo foram levantadas em
+`628676d` (11/12/2026); na troca para `82c07e0` só foi revisado o
+`instance?` (seção 4). **DONE** indica que a limitação descrita foi
 superada no caso indicado. As observações anteriores à imagem atual são
 identificadas como históricas.
 
@@ -31,6 +33,7 @@ aplicação ficam na seção 10. Varargs com array explícito já funciona, conf
 | Conversão de coleções nativas para tipos Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
 | `Base64.Encoder.encodeToString` com receptor do registro nativo | [#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739) |
 | `class`/`type` de handles e mensagem de algumas exceções Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
+| `instance?` falso para `BigDecimal` (regressão em `82c07e0`) e para superclasses/interfaces | Nenhuma registrada |
 | `reify` além de `IReduceInit` | [#540](https://github.com/EwertonDCSilv/clojure-compiler/issues/540) |
 | `proxy` | [#538](https://github.com/EwertonDCSilv/clojure-compiler/issues/538) |
 | Callbacks Java com função nativa | [#445](https://github.com/EwertonDCSilv/clojure-compiler/issues/445) |
@@ -157,6 +160,21 @@ Funcionou sem contorno:
 - Uma classe usada como valor (`java.util.Date` ou `RoundingMode` sozinho)
   não resolve (E0101). Membros estáticos funcionam, como `RoundingMode/HALF_UP`
   e `RoundingMode/valueOf`.
+- **Regressão em `82c07e0` (22/12/2026):** `(instance? BigDecimal x)` sobre
+  um handle de `java.math.BigDecimal` passou a devolver `false`; em `628676d`
+  devolvia `true`. `ArrayList` e `SQLException` continuam reconhecidos, e
+  `instance?` com superclasse ou interface (`Number`, `java.util.List`,
+  `Exception`) já dava `false` nas duas versões. Na mesma revisão, `class`
+  de handle passou a funcionar e `(= BigDecimal (class x))` dá `true`, mas
+  `type` devolve `java.lang.Object`. Contorno em `padaria.json/no`, que
+  compara a classe. Sonda: `target/sonda-bigdec/s3.clj`.
+- A escolha de construtor compara o tipo exato do argumento:
+  `(RecordHeader. "k" (.encode StandardCharsets/UTF_8 s))` dá `No matching
+  ctor` porque `encode` devolve `HeapByteBuffer`, subclasse do `ByteBuffer`
+  declarado. Contorno em `padaria.kafka`: `Headers.add(String, byte[])` com o
+  `byte[]` criado no lado Java por `org.apache.kafka.common.utils.Utils/utf8`,
+  que também decodifica o header na leitura. `(String. bytes charset)` com um
+  `byte[]` da JVM falha, porque `String` é do registro nativo (seção 5).
 - Campos públicos não funcionam: `(.-x ponto)` e `(.x ponto)` dão `No
   matching method -x`. `set!` não existe.
 - `bean`, `memfn`, `bigdec`, `hash` e `cast` continuam indisponíveis.
@@ -182,6 +200,12 @@ registro dá erro de compilação:
 
 Funcionam: `Long/parseLong`, `Integer/parseInt`, `Double/parseDouble`,
 `Character/isDigit` e `System/getenv`.
+
+`java.io.File` também fica no lado nativo em `82c07e0`: `(.toPath (File. d))`
+devolve um `host-object`, e passá-lo a `Files/newDirectoryStream` dá
+`:jvm-unsupported-value` (argumento 0 sem equivalente Java). O `:import` não
+muda isso. Contorno: `(.getPath (FileSystems/getDefault) d (into-array String
+[]))`, que cria o `Path` na JVM (teste das migrações em `gestao_test`).
 
 Contornos usados:
 

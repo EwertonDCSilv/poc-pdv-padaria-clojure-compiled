@@ -154,7 +154,8 @@
           "<h2>Não encontrado</h2><p><a href=\"/produtos\">Voltar para os produtos</a></p>"))
 
 (defn proibido
-  "Página 403."
-  [usuario]
-  (pagina usuario "Acesso negado"
-          "<h2>Acesso negado</h2><p>Esta ação exige o papel de administrador.</p>"))
+  "Página 403, com o motivo padrão (papel de administrador) ou `motivo`."
+  ([usuario] (proibido usuario "Esta ação exige o papel de administrador."))
+  ([usuario motivo]
+   (pagina usuario "Acesso negado"
+           (str "<h2>Acesso negado</h2><p>" (h motivo) "</p>"))))

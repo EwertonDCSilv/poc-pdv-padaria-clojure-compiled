@@ -16,9 +16,11 @@
       (reset! (:produtor ev) (kafka/produtor (:bootstrap ev)))))
 
 (defn publicar!
-  "Publica `valor` em `topico` com `chave` e espera a confirmação."
-  [ev topico chave valor]
-  (kafka/publicar! (produtor! ev) topico chave valor))
+  "Publica `valor` em `topico` com `chave` e espera a confirmação. `headers`
+  é um mapa nome->texto (por exemplo {\"traceparent\" ...}); nil é omitido."
+  ([ev topico chave valor] (publicar! ev topico chave valor {}))
+  ([ev topico chave valor headers]
+   (kafka/publicar! (produtor! ev) topico chave valor headers)))
 
 (defn tentar-publicar!
   "Como publicar!, mas devolve {:erro msg} em vez de lançar (Kafka fora do ar

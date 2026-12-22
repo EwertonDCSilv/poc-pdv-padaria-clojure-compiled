@@ -12,6 +12,7 @@
             [padaria.produtos-test :as produtos-test]
             [padaria.rede-test :as rede-test]
             [padaria.teste :refer [concluir]]
+            [padaria.trace-test :as trace-test]
             [padaria.usuarios-test :as usuarios-test]))
 
 (http-test/testar)
@@ -22,6 +23,7 @@
 (encomendas-test/testar)
 (gestao-test/testar)
 (rede-test/testar)
+(trace-test/testar)
 
 (let [falhas (concluir)]
   (when (pos? falhas)

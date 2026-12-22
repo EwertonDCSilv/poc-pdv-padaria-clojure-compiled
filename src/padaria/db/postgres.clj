@@ -9,10 +9,17 @@
 ;; Inteiros SQL viram longs e BOOLEAN vira true/false; os demais tipos chegam
 ;; como string (NUMERIC, TIMESTAMPTZ, ...), para não vazar handles
 ;; BigDecimal/Timestamp para cima.
+;;
+;; As conexões vêm de um pool HikariCP pequeno (o processo é single-thread:
+;; o ganho é reconexão após restart do banco, validação e timeouts, não
+;; paralelismo). Cada operação fora de transação toma uma conexão e a devolve;
+;; `transacao` e `com-sessao` fixam uma conexão durante `f`. O pool cria
+;; threads Java próprias, mas só a thread principal usa a ponte.
 (ns padaria.db.postgres
   (:require [padaria.cache :as cache]
             [padaria.trace :as trace])
-  (:import (java.sql DriverManager SQLException)))
+  (:import (com.zaxxer.hikari HikariConfig HikariDataSource)
+           (java.sql SQLException)))
 
 (def ^:private tipos-inteiros
   "Códigos java.sql.Types lidos com getLong: SMALLINT, INTEGER e BIGINT."
@@ -25,36 +32,66 @@
 
 (defn criar
   "Cria o descritor do banco a partir de `config` (:db-url :db-user
-  :db-password). Não abre conexão: a primeira consulta conecta."
+  :db-password :db-pool-max :db-pool-timeout-ms :db-pool-nome). Não abre
+  conexão: o pool nasce na primeira consulta."
   [config]
   {:url (:db-url config)
    :user (:db-user config)
    :password (:db-password config)
+   :pool-max (or (:db-pool-max config) 3)
+   :pool-timeout-ms (or (:db-pool-timeout-ms config) 2000)
+   :pool-nome (or (:db-pool-nome config) "padaria")
    :cache (cache/criar config)
-   :conexao (atom nil)})
+   :pool (atom nil)})
 
-(defn- conectar!
-  "Abre uma conexão JDBC nova e a guarda no descritor."
+(defn- novo-pool
+  "HikariDataSource configurado por setters (sem varargs nem callbacks).
+  `initializationFailTimeout` -1: o processo sobe mesmo com o banco fora, e
+  cada `getConnection` espera no máximo `pool-timeout-ms`."
   [db]
-  (let [conn (DriverManager/getConnection (:url db) (:user db) (:password db))]
-    (reset! (:conexao db) conn)
-    conn))
+  (let [espera (:pool-timeout-ms db)
+        cfg (doto (HikariConfig.)
+              (.setJdbcUrl (:url db))
+              (.setUsername (:user db))
+              (.setPassword (:password db))
+              (.setPoolName (:pool-nome db))
+              (.setMaximumPoolSize (:pool-max db))
+              (.setMinimumIdle 1)
+              (.setConnectionTimeout espera)
+              (.setValidationTimeout (max 250 (quot espera 2)))
+              (.setInitializationFailTimeout -1))]
+    (HikariDataSource. cfg)))
 
-(defn- conexao!
-  "Conexão viva do descritor, reabrindo se a anterior caiu ou não existe."
+(defn- pool!
   [db]
-  (let [conn @(:conexao db)]
-    (if (and conn (.isValid conn 2))
-      conn
-      (conectar! db))))
+  (or @(:pool db) (reset! (:pool db) (novo-pool db))))
+
+(defn- com-conexao
+  "(f conexão): a da transação ou sessão fixa, ou uma emprestada do pool e
+  devolvida ao terminar."
+  [db f]
+  (if-let [fixa (or (:tx-conexao db) (:sessao-conexao db))]
+    (f fixa)
+    (with-open [conn (.getConnection (pool! db))]
+      (f conn))))
+
+(defn com-sessao
+  "Executa (f db) com uma única conexão fixa, sem abrir transação. Para estado
+  de sessão do PostgreSQL, como `pg_advisory_lock`, que precisa ser liberado
+  na mesma conexão."
+  [db f]
+  (if (or (:tx-conexao db) (:sessao-conexao db))
+    (f db)
+    (with-open [conn (.getConnection (pool! db))]
+      (f (assoc db :sessao-conexao conn)))))
 
 (defn fechar!
-  "Fecha a conexão aberta, se houver. Idempotente."
+  "Fecha o pool, se existir. Idempotente."
   [db]
   (cache/fechar! (:cache db))
-  (when-let [conn @(:conexao db)]
-    (reset! (:conexao db) nil)
-    (.close conn)))
+  (when-let [pool @(:pool db)]
+    (reset! (:pool db) nil)
+    (.close pool)))
 
 (defn- preparar
   "PreparedStatement de `sql` com `params` ligados por posição (setObject)."
@@ -115,9 +152,11 @@
   ([db sql] (consultar db sql []))
   ([db sql params]
    (trace/sql "query"
-     #(with-open [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)
-                  rs (.executeQuery ps)]
-        (ler-linhas rs)))))
+     #(com-conexao db
+        (fn [conn]
+          (with-open [ps (preparar conn sql params)
+                      rs (.executeQuery ps)]
+            (ler-linhas rs)))))))
 
 (defn consultar-um
   "Primeira linha de `consultar`, ou nil."
@@ -149,37 +188,46 @@
   "Executa o comando `sql` (INSERT/UPDATE/DELETE) e devolve as linhas afetadas."
   [db sql params]
   (trace/sql "update"
-    #(with-open [ps (preparar (or (:tx-conexao db) (conexao! db)) sql params)]
-       (.executeUpdate ps))))
+    #(com-conexao db
+       (fn [conn]
+         (with-open [ps (preparar conn sql params)]
+           (.executeUpdate ps))))))
 
 (defn executar-script!
   "Executa `sql` com várias instruções separadas por ';' (DDL de migração).
   Usa Statement simples: PreparedStatement não aceita múltiplos comandos."
   [db sql]
-  (let [st (.createStatement (or (:tx-conexao db) (conexao! db)))]
-    (try
-      (.execute st sql)
-      (finally (.close st)))))
+  (com-conexao db
+    (fn [conn]
+      (let [st (.createStatement conn)]
+        (try
+          (.execute st sql)
+          (finally (.close st)))))))
 
 (defn transacao
   "Executa (f db) numa transação JDBC: commit no sucesso, rollback e
   relançamento em qualquer exceção. Chamadas internas participam da transação
   externa (sem commit próprio). A conexão fica fixa: uma falha nunca reconecta
-  no meio da operação. O descritor é usado por um processo single-thread."
+  no meio da operação; ao terminar, volta ao pool. O descritor é usado por um
+  processo single-thread."
   [db f]
   (if (:tx-conexao db)
     (f db)
-    (let [conn (conexao! db)]
-      (.setAutoCommit conn false)
-      (try
-        (let [resultado (f (assoc db :tx-conexao conn))]
-          (.commit conn)
-          resultado)
-        (catch Throwable e
-          (.rollback conn)
-          (throw e))
-        (finally
-          (.setAutoCommit conn true))))))
+    (let [run (fn [conn]
+                (.setAutoCommit conn false)
+                (try
+                  (let [resultado (f (assoc db :tx-conexao conn))]
+                    (.commit conn)
+                    resultado)
+                  (catch Throwable e
+                    (.rollback conn)
+                    (throw e))
+                  (finally
+                    (.setAutoCommit conn true))))]
+      (if-let [sessao (:sessao-conexao db)]
+        (run sessao)
+        (with-open [conn (.getConnection (pool! db))]
+          (run conn))))))
 
 (defn violacao-unicidade?
   "Verdadeiro se `e` é uma SQLException de chave única (SQLSTATE 23505)."

@@ -26,13 +26,13 @@ test('a navegação usa o destino da API sem colocar seu prefixo no histórico',
     assert.equal(url, 'http://localhost/api/produtos?q=p%C3%A3o');
     return {
       status: 200,
-      url: 'http://localhost/api/login?proximo=%2Fprodutos',
+      url: 'http://localhost/api/login?proximo=/produtos',
       headers: new Headers({ 'content-type': 'application/json' }),
       json: async () => ({ pagina: 'login', dados: {} }),
     };
   });
   try {
-    assert.equal((await requestPage('/produtos?q=pão')).url, 'http://localhost/login?proximo=%2Fprodutos');
+    assert.equal((await requestPage('/produtos?q=pão')).url, 'http://localhost/login?proximo=/produtos');
     await assert.rejects(requestPage('https://example.com/login'), /fora do painel/);
     assert.equal(fetch.mock.callCount(), 1);
   } finally { fetch.mock.restore(); }
@@ -48,4 +48,20 @@ test('rejeita JSON fora do contrato do painel', async () => {
   const fetch = mock.method(globalThis, 'fetch', async () => ({ headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ erro: 'indisponível' }) }));
   try { await assert.rejects(requestPage('/produtos'), /resposta inválida/); }
   finally { fetch.mock.restore(); }
+});
+
+test('guarda o token anti-CSRF da resposta e o reenvia só em POST', async () => {
+  const token = 'a'.repeat(64);
+  const page = { pagina: 'painel', dados: {} };
+  const vistos = [];
+  const fetch = mock.method(globalThis, 'fetch', async (url, init) => {
+    vistos.push([init.method ?? 'GET', init.headers.get('X-CSRF-Token')]);
+    return { status: 200, url, headers: new Headers({ 'content-type': 'application/json', 'x-csrf-token': token }), json: async () => page };
+  });
+  try {
+    await requestPage('/painel');
+    await requestPage('/painel');
+    await requestPage('/produtos', { method: 'POST', body: new URLSearchParams({ nome: 'x' }) });
+    assert.deepEqual(vistos, [['GET', null], ['GET', null], ['POST', token]]);
+  } finally { fetch.mock.restore(); }
 });

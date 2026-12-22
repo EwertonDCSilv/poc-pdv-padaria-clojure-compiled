@@ -6,13 +6,16 @@
 ;; at-least-once: se o processo cair entre enviar e marcar, a mensagem sai de
 ;; novo. Falhas recuam exponencialmente (`espera-segundos`).
 (ns padaria.repository.outbox
-  (:require [padaria.db.postgres :as pg]))
+  (:require [padaria.db.postgres :as pg]
+            [padaria.trace :as trace]))
 
 (defn- inserir!
+  "Grava a mensagem com o traceparent W3C da requisição em curso (ou NULL),
+  para o relay continuar o mesmo trace."
   [db tipo destino chave conteudo]
-  (:id (pg/consultar-um db (str "INSERT INTO outbox (tipo, destino, chave, conteudo)"
-                                " VALUES (?, ?, ?, ?) RETURNING id")
-                        [tipo destino chave conteudo])))
+  (:id (pg/consultar-um db (str "INSERT INTO outbox (tipo, destino, chave, conteudo, traceparent)"
+                                " VALUES (?, ?, ?, ?, ?) RETURNING id")
+                        [tipo destino chave conteudo (trace/traceparent-atual)])))
 
 (defn kafka!
   "Enfileira `valor` (JSON) para o tópico `topico` com `chave`."
@@ -33,7 +36,7 @@
   "Até `limite` mensagens vencidas, travadas (FOR UPDATE SKIP LOCKED) para
   que outro relay não as pegue. Use dentro de pg/transacao."
   [db limite]
-  (pg/consultar db (str "SELECT id, tipo, destino, chave, conteudo, tentativas FROM outbox"
+  (pg/consultar db (str "SELECT id, tipo, destino, chave, conteudo, tentativas, traceparent FROM outbox"
                         " WHERE enviado_em IS NULL AND proxima_tentativa <= now()"
                         " ORDER BY id LIMIT CAST(? AS integer) FOR UPDATE SKIP LOCKED")
                 [limite]))

@@ -2,8 +2,12 @@
 ;;
 ;; Cada rota é [metodo padrao handler acesso], com acesso :publico, :logado ou
 ;; :admin. A sessão vem do cookie padaria_sessao (token em tabela). Formulários
-;; HTML só enviam GET/POST; atualização, exclusão e logout usam POST. O cookie
-;; SameSite=Lax é a defesa contra CSRF (não há token anti-CSRF).
+;; HTML só enviam GET/POST; atualização, exclusão e logout usam POST. Contra
+;; CSRF, além do cookie SameSite=Lax, todo POST de rota autenticada exige o
+;; token da sessão (padaria.seguranca/csrf) no campo `_csrf` ou no header
+;; X-CSRF-Token. As respostas de usuário logado devolvem o token no header
+;; X-CSRF-Token, e os formulários POST do HTML recebem o campo oculto aqui,
+;; depois do cache HTTP (o token nunca entra numa resposta cacheada).
 ;;
 ;; Cada requisição roteada é medida em padaria.metricas (rota, método, status
 ;; e duração), exposta em /metrics no formato do Prometheus.
@@ -29,19 +33,20 @@
             [padaria.http.router :as router]
             [padaria.model.usuario :as usuario]
             [padaria.repository.usuarios :as repo-usuarios]
+            [padaria.seguranca :as seguranca]
             [padaria.view.produtos :as view])
   (:import (java.net URLEncoder)))
 
 (defn- raiz [_req] (resp/redirecionar "/painel"))
 
 (defn- saude
-  "GET /health — 200 quando o banco responde, 503 caso contrário."
-  [req]
-  (if (pg/saudavel? (:db req))
-    (resp/texto 200 "ok\n")
-    (resp/texto 503 "banco indisponível\n")))
+  "GET /health — liveness: 200 enquanto o processo atende HTTP, sem consultar
+  o banco. Dependências ficam em /ready, para que uma queda do PostgreSQL não
+  faça o orquestrador reiniciar um web que se recupera sozinho."
+  [_req]
+  (resp/texto 200 "ok\n"))
 
-(def ^:private esquema-esperado (apply max (map :versao migracoes/migracoes)))
+(def ^:private esquema-esperado migracoes/versao-atual)
 
 (defn- pronto
   "GET /ready — prontidão para receber tráfego: banco respondendo e esquema
@@ -50,9 +55,8 @@
   (let [db (:db req)
         banco (pg/saudavel? db)
         info (when banco
-               (pg/consultar-um db (str "SELECT (SELECT max(versao) FROM schema_migracoes) AS esquema,"
-                                        " (SELECT COUNT(*) FROM outbox WHERE enviado_em IS NULL) AS outbox_pendentes")
-                                []))
+               (assoc (pg/consultar-um db "SELECT COUNT(*) AS outbox_pendentes FROM outbox WHERE enviado_em IS NULL" [])
+                      :esquema (migracoes/versao-banco db)))
         ok (and banco (= esquema-esperado (:esquema info)))]
     {:status (if ok 200 503)
      :headers {:content-type "application/json; charset=utf-8" :cache-control "no-store"}
@@ -148,12 +152,46 @@
   (when-let [token (get-in req [:cookies usuarios/cookie-sessao])]
     (repo-usuarios/usuario-da-sessao (:db req) token)))
 
+(defn- token-sessao [req]
+  (get-in req [:cookies usuarios/cookie-sessao]))
+
+(defn- csrf-valido? [req]
+  (seguranca/csrf-confere? (token-sessao req)
+                           (or (get-in req [:headers :x-csrf-token]) (get-in req [:form :_csrf]))))
+
+(defn- com-csrf
+  "Devolve o token no header e o injeta nos formulários POST do HTML."
+  [req res]
+  (if (and (:usuario req) (token-sessao req))
+    (let [token (seguranca/csrf (token-sessao req))
+          html? (str/starts-with? (str (get-in res [:headers :content-type])) "text/html")
+          res (assoc-in res [:headers :x-csrf-token] token)]
+      (if (and html? (string? (:body res)))
+        (update res :body
+                #(str/replace % #"(<form[^>]*method=\"post\"[^>]*>)"
+                              (fn [[_ abertura]]
+                                (str abertura "<input type=\"hidden\" name=\"_csrf\" value=\"" token "\">"))))
+        res))
+    res))
+
+(defn url-login
+  "Destino do redirecionamento para o login. Sem `proximo` quando a volta é o
+  destino padrão (/painel); nos demais casos a barra fica legível
+  (/login?proximo=/produtos/1), o que é válido numa query string."
+  [uri]
+  (if (contains? #{"/" "/painel"} uri)
+    "/login"
+    (str "/login?proximo=" (str/replace (URLEncoder/encode (str uri) "UTF-8") "%2F" "/"))))
+
 (defn- despachar
-  "Aplica a rota casada respeitando o controle de acesso."
+  "Aplica a rota casada respeitando o controle de acesso e o token anti-CSRF."
   [req {:keys [params acesso] f :handler}]
   (case (usuario/autorizar acesso (:usuario req))
-    :permitido (cache-http/responder (assoc req :params params) f)
-    :login (resp/redirecionar (str "/login?proximo=" (URLEncoder/encode (str (:uri req)) "UTF-8")))
+    :permitido (if (and (= :post (:method req)) (not= :publico acesso) (not (csrf-valido? req)))
+                 (let [motivo "Token anti-CSRF ausente ou inválido. Recarregue a página e tente de novo."]
+                   (resp/pagina req 403 "proibido" {:mensagem motivo} #(view/proibido (:usuario req) motivo)))
+                 (cache-http/responder (assoc req :params params) f))
+    :login (resp/redirecionar (url-login (:uri req)))
     :proibido (resp/pagina req 403 "proibido" {} #(view/proibido (:usuario req)))))
 
 (defn- atender
@@ -190,7 +228,9 @@
                          [(resp/pagina (assoc-in req [:headers :accept] "application/json")
                                        400 "requisicao-invalida" {:mensagem "Corpo JSON inválido."} nil)
                           "requisicao_invalida"]
-                         :else (atender (assoc req :usuario (usuario-logado req))))
+                         :else (let [req (assoc req :usuario (usuario-logado req))
+                                     [res rota] (atender req)]
+                                 [(com-csrf req res) rota]))
             destino (get-in res [:headers :location])
             res (if (and api destino (str/starts-with? destino "/"))
                   (assoc-in res [:headers :location] (str "/api" destino))

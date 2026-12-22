@@ -9,6 +9,8 @@ x-build-app: &build-app
 
 x-app-env: &app-env
   DB_URL: jdbc:postgresql://postgres:5432/padaria
+  DB_PASSWORD_FILE: /run/secrets/db_senha
+  ADMIN_SENHA_FILE: /run/secrets/admin_senha
   KAFKA_BOOTSTRAP: kafka:9092
   SMTP_HOST: mailpit
   SMTP_PORT: "1025"
@@ -23,11 +25,14 @@ x-app-deps: &app-deps
   mailpit:
     condition: service_healthy
 
+x-app-secrets: &app-secrets [db_senha, admin_senha]
+
 x-app: &app
   image: randon-cljn-app
   build: *build-app
   profiles: [app]
   init: true
+  secrets: *app-secrets
   restart: unless-stopped
   environment: *app-env
   depends_on: *app-deps
@@ -47,6 +52,7 @@ services:
       <<: *build-app
       target: testes
     init: true
+    secrets: *app-secrets
     environment:
       <<: *app-env
       MAILPIT_API: http://mailpit:8025/api/v1
@@ -81,7 +87,8 @@ services:
     environment:
       POSTGRES_DB: padaria
       POSTGRES_USER: padaria
-      POSTGRES_PASSWORD: padaria
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_senha
+    secrets: [db_senha]
     ports:
       - "127.0.0.1:5544:5432"
     volumes:
@@ -142,6 +149,9 @@ services:
       <<: *app-env
       PADARIA_OTLP_URL: "${PADARIA_OTLP_URL:-}"
       PADARIA_API_ONLY: "true"
+      # O nginx do frontend sobrescreve X-Real-IP. A porta da API publicada
+      # em 127.0.0.1 aceita o header de clientes locais.
+      PADARIA_CONFIAR_PROXY: "true"
       PORT: "8081"
       PORTA_PUBLICA: "8080"
     ports:
@@ -179,10 +189,21 @@ services:
   tarefas:
     <<: *app
     command: ["padaria-tarefas"]
+    environment:
+      <<: *app-env
+      PADARIA_OTLP_URL: "${PADARIA_OTLP_URL:-}"
     depends_on:
       <<: *app-deps
       web:
         condition: service_healthy
+
+# Senhas por Docker secrets. Sem PADARIA_SEGREDOS, valem os valores públicos
+# de desenvolvimento em docker/segredos-dev (ver o LEIAME de lá).
+secrets:
+  db_senha:
+    file: ${PADARIA_SEGREDOS:-./docker/segredos-dev}/db_senha
+  admin_senha:
+    file: ${PADARIA_SEGREDOS:-./docker/segredos-dev}/admin_senha
 
 volumes:
   padaria-data:

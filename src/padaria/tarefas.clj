@@ -20,17 +20,18 @@
             [padaria.email :as email]
             [padaria.eventos :as eventos]
             [padaria.formato :as formato]
+            [padaria.log :as plog]
             [padaria.model.encomenda :as encomenda]
             [padaria.relatorios :as relatorios]
             [padaria.repository.encomendas :as encomendas]
             [padaria.repository.estoque :as estoque]
-            [padaria.repository.outbox :as outbox])
+            [padaria.repository.outbox :as outbox]
+            [padaria.trace :as trace])
   (:import (java.util.concurrent TimeUnit)))
 
 (defn- log
-  [& partes]
-  (println (str (formato/agora-local) " " (str/join " " partes)))
-  (flush))
+  ([evento] (log evento {}))
+  ([evento campos] (plog/emitir! "padaria-tarefas" evento campos)))
 
 (defn- env-long
   [nome padrao]
@@ -44,7 +45,8 @@
 (defrecord CanalKafka [eventos]
   Canal
   (entregar! [_ m]
-    (eventos/publicar! eventos (:destino m) (:chave m) (:conteudo m))))
+    (eventos/publicar! eventos (:destino m) (:chave m) (:conteudo m)
+                       {"traceparent" (:traceparent-saida m)})))
 
 (defrecord CanalEmail [sessao remetente]
   Canal
@@ -56,16 +58,22 @@
   (or (ex-message e) (.getMessage e) (str e)))
 
 (defn- tentar!
-  "Entrega `m` pelo canal do seu tipo e marca o resultado. Devolve :ok ou :falha."
+  "Entrega `m` pelo canal do seu tipo e marca o resultado. Devolve :ok ou :falha.
+  A entrega continua o trace da requisição que gravou a mensagem."
   [tx canais m]
-  (try
-    (entregar! (get canais (:tipo m)) m)
-    (outbox/marcar-enviada! tx (:id m))
-    :ok
-    (catch Exception e
-      (log "falha ao entregar" (:tipo m) "#" (:id m) "para" (:destino m) "-" (erro-texto e))
-      (outbox/marcar-falha! tx m (erro-texto e))
-      :falha)))
+  (trace/relay
+   (:traceparent m) (:tipo m) (:destino m)
+   (fn [trace-id saida]
+     (let [campos (cond-> {:canal (:tipo m) :mensagem_id (:id m)} trace-id (assoc :trace_id trace-id))]
+       (try
+         (entregar! (get canais (:tipo m)) (assoc m :traceparent-saida saida))
+         (outbox/marcar-enviada! tx (:id m))
+         (log "outbox.entregue" campos)
+         :ok
+         (catch Exception e
+           (log "outbox.falha" (assoc campos :tentativas (inc (:tentativas m)) :erro (erro-texto e)))
+           (outbox/marcar-falha! tx m (erro-texto e))
+           :falha))))))
 
 (defn relay!
   "Entrega até 20 mensagens vencidas da outbox. Devolve {:ok n :falha n}."
@@ -86,7 +94,7 @@
                                                       " VALUES (?, CAST(? AS date)) ON CONFLICT DO NOTHING")
                                               [tarefa dia]))
                        (f tx)
-                       (log "tarefa diária" tarefa "executada para" dia)))))
+                       (log "tarefa.diaria" {:tarefa tarefa :dia dia})))))
 
 (defn- alerta-estoque!
   [tx gerente]
@@ -110,7 +118,7 @@
                        (let [{:keys [assunto corpo]} (encomenda/lembrete (encomenda/textos e))]
                          (outbox/email! tx (:email e) assunto corpo)
                          (encomendas/marcar-lembrete! tx (:id e))
-                         (log "lembrete da encomenda" (:id e) "para" (:email e)))))))
+                         (log "lembrete.enfileirado" {:encomenda_id (:id e)}))))))
 
 (defn- diarias!
   [db cfg]
@@ -129,7 +137,7 @@
     (diarias! db cfg))
   (let [{:keys [ok falha]} (relay! db canais)]
     (when (pos? (+ ok falha))
-      (log "outbox:" ok "entregue(s)," falha "falha(s)"))))
+      (log "outbox.ciclo" {:entregues ok :falhas falha}))))
 
 (defn -main
   []
@@ -141,7 +149,9 @@
         limite (env-long "TAREFAS_MAX_CICLOS" nil)
         intervalo (env-long "TAREFAS_INTERVALO_S" 5)]
     (migracoes/aplicar! db)
-    (log "tarefas: outbox -> Kafka" (:kafka cfg) "e SMTP" (str (:smtp-host cfg) ":" (:smtp-porta cfg)))
+    (trace/iniciar! (System/getenv "PADARIA_OTLP_URL") "padaria-tarefas")
+    (log "tarefas.iniciado" {:kafka (:kafka cfg) :smtp (str (:smtp-host cfg) ":" (:smtp-porta cfg))
+                             :intervalo_s intervalo})
     (try
       (loop [n 1]
         (ciclo! db cfg canais)
@@ -149,8 +159,11 @@
           (.sleep TimeUnit/SECONDS intervalo)
           (recur (inc n))))
       (finally
-        (eventos/fechar! ev)
-        (pg/fechar! db)
-        (log "tarefas encerradas")))))
+        (try
+          (trace/fechar!)
+          (finally
+            (eventos/fechar! ev)
+            (pg/fechar! db)
+            (log "tarefas.encerrado")))))))
 
 (-main)

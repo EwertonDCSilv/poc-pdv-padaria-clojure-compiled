@@ -1,7 +1,7 @@
 -- Esquema da padaria. Executado pelo Postgres apenas na primeira
 -- inicialização do volume (docker-entrypoint-initdb.d); após mudar este
 -- arquivo, recrie o banco com `make reset`.
--- Mudanças de esquema posteriores ficam em src/padaria/db/migracoes.clj e são
+-- Mudanças de esquema posteriores ficam em db/migracoes/ (Flyway) e são
 -- aplicadas na subida do web e do padaria-tarefas, sem recriar o volume.
 
 CREATE TABLE IF NOT EXISTS produtos (
