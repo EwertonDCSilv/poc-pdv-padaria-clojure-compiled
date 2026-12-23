@@ -2,9 +2,9 @@
 
 Referência atual de 22/12/2026: imagem Docker `clojure-compiler:edge` da
 `master` no commit `82c07e0`, fixada por digest em
-`docker/compiler.Dockerfile`. As observações abaixo foram levantadas em
-`628676d` (11/12/2026); na troca para `82c07e0` só foi revisado o
-`instance?` (seção 4). **DONE** indica que a limitação descrita foi
+`docker/compiler.Dockerfile`. As observações foram levantadas em
+`628676d` (11/12/2026) e revisadas em `82c07e0` em 23/12/2026, com uma sonda
+mínima por limitação. **DONE** indica que a limitação descrita foi
 superada no caso indicado. As observações anteriores à imagem atual são
 identificadas como históricas.
 
@@ -12,10 +12,11 @@ O [changelog da revisão](https://github.com/EwertonDCSilv/clojure-compiler/blob
 registra as mudanças do compilador. As questões de interoperabilidade estão
 no épico [#593](https://github.com/EwertonDCSilv/clojure-compiler/issues/593).
 
-`make interop-probes` gravou em `target/interop/report.txt` 105 casos
-`OK` e 15 `FAILURE`. O relatório marca como `OK` qualquer avaliação que
-retorne um valor, inclusive `nil`. Cinco programas em `interop/does_not_compile/`
-ainda falharam na compilação. Os cinco exemplos históricos em
+`make interop-probes` gravou em `target/interop/report.txt` 108 casos
+`OK` e 12 `FAILURE` (eram 105 e 15 em `628676d`). O relatório marca como
+`OK` qualquer avaliação que retorne um valor, inclusive `nil`. Quatro dos
+cinco programas em `interop/does_not_compile/` ainda falham na compilação;
+`class_as_value` passou a compilar. Os cinco exemplos históricos em
 `interop/fatal/` terminaram normalmente, incluindo o que capturou a
 aritmética inválida com `BigDecimal`. As sondas complementares em
 `target/limitations/validate.clj` verificaram os retornos exatos, incluindo
@@ -23,7 +24,7 @@ locale pt-BR, sobrecargas, fechamento de recursos e cabeçalhos HTTP.
 
 ## Limitações em aberto e issues
 
-32 grupos de limitações do compilador, runtime e imagem oficial.
+29 grupos de limitações do compilador, runtime e imagem oficial.
 Cada linha agrupa sintomas da mesma área de acompanhamento. Requisitos da
 aplicação ficam na seção 10. Varargs com array explícito já funciona, conforme
 [#597](https://github.com/EwertonDCSilv/clojure-compiler/issues/597).
@@ -32,7 +33,7 @@ aplicação ficam na seção 10. Varargs com array explícito já funciona, conf
 |---|---|
 | Conversão de coleções nativas para tipos Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
 | `Base64.Encoder.encodeToString` com receptor do registro nativo | [#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739) |
-| `class`/`type` de handles e mensagem de algumas exceções Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
+| `type` de handles e mensagem de algumas exceções Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
 | `instance?` falso para `BigDecimal` (regressão em `82c07e0`) e para superclasses/interfaces | Nenhuma registrada |
 | `reify` além de `IReduceInit` | [#540](https://github.com/EwertonDCSilv/clojure-compiler/issues/540) |
 | `proxy` | [#538](https://github.com/EwertonDCSilv/clojure-compiler/issues/538) |
@@ -41,20 +42,16 @@ aplicação ficam na seção 10. Varargs com array explícito já funciona, conf
 | `agent` | [#535](https://github.com/EwertonDCSilv/clojure-compiler/issues/535) |
 | `locking` | [#537](https://github.com/EwertonDCSilv/clojure-compiler/issues/537) |
 | Extensão de protocolos e tipos sobre classes Java | [#532](https://github.com/EwertonDCSilv/clojure-compiler/issues/532) |
-| Classe Java como valor | [#604](https://github.com/EwertonDCSilv/clojure-compiler/issues/604) |
-| Campos públicos, `set!` de campo e `bean` | [#603](https://github.com/EwertonDCSilv/clojure-compiler/issues/603) |
 | `memfn` e `cast` | [#555](https://github.com/EwertonDCSilv/clojure-compiler/issues/555) |
-| Aritmética nativa com `BigDecimal` e `bigdec` | [#528](https://github.com/EwertonDCSilv/clojure-compiler/issues/528) |
+| Aritmética nativa com `BigDecimal` | [#528](https://github.com/EwertonDCSilv/clojure-compiler/issues/528) |
 | Função pública `hash` | [#552](https://github.com/EwertonDCSilv/clojure-compiler/issues/552) |
-| Membros JDK fora do registro nativo, incluindo `System/getProperty` | [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605), [#606](https://github.com/EwertonDCSilv/clojure-compiler/issues/606) |
+| Membros JDK fora do registro nativo (`System`, `Thread`, `Math`, `String`, `Integer/MAX_VALUE`) | [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605), [#606](https://github.com/EwertonDCSilv/clojure-compiler/issues/606) |
 | Parâmetros desestruturados em `defmethod` | [#421](https://github.com/EwertonDCSilv/clojure-compiler/issues/421) |
 | `shuffle` | [#556](https://github.com/EwertonDCSilv/clojure-compiler/issues/556) |
 | `apply println` | [#548](https://github.com/EwertonDCSilv/clojure-compiler/issues/548) |
 | `clojure.test` | [#541](https://github.com/EwertonDCSilv/clojure-compiler/issues/541), [#542](https://github.com/EwertonDCSilv/clojure-compiler/issues/542), [#543](https://github.com/EwertonDCSilv/clojure-compiler/issues/543), [#544](https://github.com/EwertonDCSilv/clojure-compiler/issues/544) |
-| Operações de bits | [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) |
-| `rem` | [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) |
-| Transdutores | [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) |
-| `parse-long` e `parse-double` | [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) |
+| `sequence` e `into` com transdutor | [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) |
+| `parse-double` | [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) |
 | Demais funções core listadas na seção 6 | [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547), [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554), [#555](https://github.com/EwertonDCSilv/clojure-compiler/issues/555), [#556](https://github.com/EwertonDCSilv/clojure-compiler/issues/556), [#570](https://github.com/EwertonDCSilv/clojure-compiler/issues/570) |
 | Conversão de maiúsculas/minúsculas Unicode | [#558](https://github.com/EwertonDCSilv/clojure-compiler/issues/558) |
 | Saída relativa aninhada em `build -o` | [#339](https://github.com/EwertonDCSilv/clojure-compiler/issues/339), [#450](https://github.com/EwertonDCSilv/clojure-compiler/issues/450) |
@@ -76,9 +73,9 @@ Várias decisões do projeto existem por causa das limitações abaixo:
 | Sais e tokens nascem em um array nativo, preenchido por `SecureRandom.nextBytes` | **DONE** — a ponte copia os bytes de volta; PBKDF2 e a comparação continuam na JCA (seção 2) |
 | O adaptador JDBC converte cada linha em mapa com `long`/string, e nenhum handle sai dele | O adaptador entrega dados Clojure e controla a vida útil dos recursos JDBC (seções 2 e 3) |
 | O JSON é lido com o parser streaming do Jackson e escrito com `JsonNodeFactory` | O streaming preserva a precisão decimal; a escrita converte os dados nativos em nós Java (seção 2) |
-| Dinheiro circula como string decimal e só é calculado com métodos de `BigDecimal` | `+` com `BigDecimal` lança um erro capturável e `bigdec` não existe (seções 3 e 4) |
+| Dinheiro circula como string decimal e só é calculado com métodos de `BigDecimal` | `+` com `BigDecimal` lança um erro capturável; `bigdec` existe desde `82c07e0`, mas a aritmética nativa continua recusando `BigDecimal` (seções 3 e 4) |
 | Eventos de status, vendas e encomendas e todos os e-mails passam por uma outbox no PostgreSQL, entregue pelo binário `bakery-jobs` | Sem threads, enviar durante a requisição prenderia o servidor single-thread pelo timeout do Kafka ou do SMTP (seções 4 e 9) |
-| O CRC16 do PIX é calculado com `quot`/`mod`, e as constantes são hexadecimais | Operações de bits continuam ausentes; **DONE** para literais hexadecimais (seção 6) |
+| O CRC16 do PIX é calculado com `quot`/`mod`, e as constantes são hexadecimais | **DONE** para literais hexadecimais e, desde `82c07e0`, para operações de bits (seção 6); o código ainda não migrou para `bit-xor` |
 | O QR Code é lido célula a célula com `BitMatrix.get` e vira um caminho SVG | O zxing expõe a matriz por coordenadas com `BitMatrix.get` |
 | Os métodos dos multimétodos recebem parâmetros simples e desestruturam num `let` | `defmethod` com parâmetros desestruturados não compila (seção 4) |
 
@@ -100,11 +97,11 @@ o tipo do objeto.
 | Sobrecargas ambíguas | **DONE** para a escolha dependente da ordem dos métodos. `(.print writer nil)` lança `:jvm-ambiguous-member` antes da chamada Java | Usar um argumento com tipo que identifique a sobrecarga |
 | Keywords nativas como argumento Java | **DONE** — `:a/b` chega como a string `"a/b"` | Suporte verificado com `ArrayList.add` |
 | `with-open` em recursos Java | **DONE** — a sonda confirmou o fechamento de um `PrintWriter` | `bakery.util.json/parse` usa `with-open` |
-| `class` e `type` de handle | Devolvem `"java.lang.Object"` | `(.getName (.getClass x))` |
+| `class` e `type` de handle | **DONE** para `class`, que devolve a classe real (`java.util.ArrayList`). `type` ainda devolve `java.lang.Object` | `class` ou `(.getName (.getClass x))` |
 | Varargs Java | **DONE** para o array explícito, como `(Paths/get "a" (into-array String ["b" "c"]))`. `List/of` com 12 argumentos soltos continua falhando | `ArrayList` para a lista montada a partir de mais argumentos |
 | Iterador de classe não pública | **DONE** — `hasNext` e `next` funcionam no iterador de `ObjectNode.fieldNames()` | A leitura JSON em streaming preserva a precisão decimal |
 | `ex-message` em exceções Java | A sonda com `NumberFormatException` retorna a mensagem. Com `JsonEOFException`, `ex-message` retorna `nil` e `.getMessage` retorna a mensagem | `(or (ex-message e) (.getMessage e))` |
-| `System/getProperty "java.version"` | Compila e devolve `nil` | Sem uso na aplicação |
+| `System/getProperty "java.version"` | **DONE** — devolve `"21"` (antes devolvia `nil`) | Sem uso na aplicação |
 
 Funcionou sem contorno:
 
@@ -153,13 +150,13 @@ Funcionou sem contorno:
 - `proxy` não existe (E0101).
 - `.forEach` com uma `fn` nativa lança `:jvm-unsupported-value`: a `fn` não
   vira `Consumer`.
-- `future` existe, mas executa de forma síncrona. `promise`, `agent` e
-  `locking` não existem (E0101).
+- `future` existe (`@(future 1)` devolve 1), mas executa de forma síncrona.
+  `promise`, `agent` e `locking` não existem (E0101).
 - `extend-protocol`/`extend-type` para classe Java não compila (E0100: `tipo
   desconhecido em extend-type: java.util.Date`).
-- Uma classe usada como valor (`java.util.Date` ou `RoundingMode` sozinho)
-  não resolve (E0101). Membros estáticos funcionam, como `RoundingMode/HALF_UP`
-  e `RoundingMode/valueOf`.
+- **DONE** em `82c07e0` ([#604](https://github.com/EwertonDCSilv/clojure-compiler/issues/604)):
+  uma classe usada como valor (`RoundingMode` ou `BigDecimal` sozinho)
+  resolve; `(str RoundingMode)` devolve `java.math.RoundingMode`.
 - **Regressão em `82c07e0` (22/12/2026):** `(instance? BigDecimal x)` sobre
   um handle de `java.math.BigDecimal` passou a devolver `false`; em `628676d`
   devolvia `true`. `ArrayList` e `SQLException` continuam reconhecidos, e
@@ -175,12 +172,15 @@ Funcionou sem contorno:
   `byte[]` criado no lado Java por `org.apache.kafka.common.utils.Utils/utf8`,
   que também decodifica o header na leitura. `(String. bytes charset)` com um
   `byte[]` da JVM falha, porque `String` é do registro nativo (seção 5).
-- Campos públicos não funcionam: `(.-x point)` e `(.x point)` dão `No
-  matching method -x`. `set!` não existe.
-- `bean`, `memfn`, `bigdec`, `hash` e `cast` continuam indisponíveis.
+- **DONE** em `82c07e0` ([#603](https://github.com/EwertonDCSilv/clojure-compiler/issues/603)):
+  campos públicos funcionam com `(.-x point)` e `(.x point)`, `(set! (.-x
+  point) 5)` altera o campo e `(:x (bean point))` devolve o valor.
+- `bigdec` existe desde `82c07e0` (`(bigdec "1.5")` devolve `1.5M`).
+  `memfn`, `hash` e `cast` continuam indisponíveis (E0101).
 - `defmethod` com parâmetros desestruturados, como `[{:keys [total]} received]`
-  ou `[[_ v]]`, não compila. A mensagem engana: E0101 `função não resolvida:
-  defmethod`. Com parâmetros simples funciona, e o projeto desestrutura num
+  ou `[[_ v]]`, não compila. Em `82c07e0` a mensagem passou a ser clara:
+  E0100 `defmethod requer parâmetros simples de aridade fixa`. Com
+  parâmetros simples funciona, e o projeto desestrutura num
   `let` (`bakery.model.sale/settle`). Issue [#421](https://github.com/EwertonDCSilv/clojure-compiler/issues/421).
 - Funcionam: `defmulti`/`defmethod` com despacho por string e `:default`,
   `defprotocol` com `defrecord`, `delay`, `memoize` e `atom`.
@@ -195,11 +195,11 @@ registro dá erro de compilação:
   `System/currentTimeMillis`, `System/nanoTime`, `System/exit`,
   `Thread/sleep`, `Thread.`, `Math/round`, `Math/floorMod`, `Class/forName`,
   `Long/toHexString` e `Integer/toHexString`.
-- E0100 (`referência qualificada não resolvida`): `Integer/MAX_VALUE` e
-  `Long/MAX_VALUE`.
+- E0100 (`referência qualificada não resolvida`): `Integer/MAX_VALUE`.
 
 Funcionam: `Long/parseLong`, `Integer/parseInt`, `Double/parseDouble`,
-`Character/isDigit` e `System/getenv`.
+`Character/isDigit`, `System/getenv` e, desde `82c07e0`, `Long/MAX_VALUE` e
+`System/getProperty`.
 
 `java.io.File` também fica no lado nativo em `82c07e0`: `(.toPath (File. d))`
 devolve um `host-object`, e passá-lo a `Files/newDirectoryStream` dá
@@ -230,14 +230,14 @@ Issues: [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605) (me
 | `(apply println …)` | E0100: `primitiva variádica println como valor ainda não é compilável` | `(println (str/join " " parts))` |
 | `format "%.2f"` | **DONE** — precisão funciona com `%f` e `%e`; `(format "%.2f" 2.675)` devolve `"2.68"` | Valores monetários continuam em `BigDecimal` e `NumberFormat` |
 | `clojure.test` | Não suportado | Verificador mínimo em `test/support/bakery/test_support.clj` |
-| Operações de bits (`bit-and`, `bit-xor`, `bit-shift-left`) | Não existem (E0101). Issue [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) | XOR aritmético com `quot`/`mod` (`bakery.util.pix/xor`) |
-| `rem` | Não existe (E0101). Issue [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) | `mod` e `quot`, com operandos não negativos |
+| Operações de bits (`bit-and`, `bit-xor`, `bit-shift-left`) | **DONE** em `82c07e0`: `[(bit-and 6 3) (bit-xor 6 3) (bit-shift-left 1 4)]` devolve `[2 5 16]`. A issue [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) continua aberta | `bakery.util.pix/xor` ainda usa o XOR aritmético com `quot`/`mod` |
+| `rem` | **DONE** em `82c07e0`: `(rem 7 3)` devolve 1. A issue [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) continua aberta | Nenhum |
 | Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. **DONE** desde a imagem `sha-eb27a75` (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)): `0x1021`, octal `017` e `\u00e9` são lidos como na JVM | Nenhum: `bakery.util.pix` usa `0x1021` e `0xFFFF` |
 | Comparação com três argumentos | **DONE** — `(<= 0 1 2)` compilou e devolveu `true` | O código de promoções ainda usa duas comparações com `and` |
-| Transdutores | `transduce` e `sequence` não existem (E0101). `(into [] (map inc) xs)` dá E0103 `aridade errada ao chamar into: recebeu 3`. Issue [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) | `(into #{} (map f xs))`, `mapv` e `reduce` |
-| `parse-long`, `parse-double` | Não existem (E0101). Issue [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) | `Long/parseLong` dentro de `try` |
-| `frequencies`, `update-vals`, `update-keys`, `not-empty`, `partition-all`, `iterate`, `cycle`, `keep-indexed`, `max-key`, `tree-seq`, `trampoline`, `run!`, `rand-nth`, `random-uuid`, `abs` | Não existem (E0101). Issues [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547) e [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554) | `reduce`, `group-by`, `loop`/`recur`, `doseq` e `(when (seq x) x)` |
-| `str/upper-case`, `str/lower-case` e `.toUpperCase` | Só convertem ASCII: `"pão de queijo"` vira `"PãO DE QUEIJO"`. Issue [#558](https://github.com/EwertonDCSilv/clojure-compiler/issues/558) | O payload do PIX remove os acentos antes de converter (`bakery.util.pix/ascii`) |
+| Transdutores | **DONE** para `transduce` em `82c07e0`: `(transduce (map inc) + [1 2])` devolve 5. `sequence` não existe (E0101) e `(into [] (map inc) xs)` ainda dá E0103 `aridade errada ao chamar into: recebeu 3`. Issue [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) | `(into #{} (map f xs))`, `mapv` e `reduce` |
+| `parse-long`, `parse-double` | **DONE** para `parse-long` em `82c07e0`. `parse-double` não existe (E0101). Issue [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) | `Long/parseLong` dentro de `try` |
+| `update-vals`, `update-keys`, `not-empty`, `partition-all`, `cycle`, `keep-indexed`, `max-key`, `tree-seq`, `trampoline`, `run!`, `rand-nth`, `random-uuid` | Não existem (E0101). **DONE** para `frequencies`, `iterate` e `abs` em `82c07e0`. Issues [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547) e [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554) | `reduce`, `group-by`, `loop`/`recur`, `doseq` e `(when (seq x) x)` |
+| `str/upper-case`, `str/lower-case` e `.toUpperCase` | Só convertem ASCII: `"pão de queijo"` vira `"PãO DE QUEIJO"`, e `"PÃO"` vira `"pÃo"`. Revisado em `82c07e0`. Issue [#558](https://github.com/EwertonDCSilv/clojure-compiler/issues/558) | O payload do PIX remove os acentos antes de converter (`bakery.util.pix/ascii`) |
 
 Funcionaram sem contorno: `group-by`, `reduce-kv`, `juxt`, `cond->`, `keep`,
 `merge-with`, `zipmap`, `partition-by`, `sort-by`, `distinct`, `mapcat`,
@@ -313,8 +313,8 @@ O Makefile ainda exporta `LC_NUMERIC=C.UTF-8`.
   e o produtor Kafka no `finally`.
 - **DONE** no compilador ([#647](https://github.com/EwertonDCSilv/clojure-compiler/issues/647)):
   programas sem HTTP podem instalar `process-stop-handler!` e consultar
-  `process-stop-requested?` para sair pelo caminho normal. O worker do PDV
-  ainda não usa essas primitivas: Ctrl+C encerra
+  `process-stop-requested?` para sair pelo caminho normal. O worker e o
+  `bakery-jobs` ainda não usam essas primitivas (revisado em 23/12/2026): Ctrl+C encerra
   o processo com código 130 sem executar o `finally`. Os offsets do lote em
   andamento não são confirmados, o lote é reprocessado na execução seguinte, e
   a gravação idempotente absorve as repetições.
@@ -341,9 +341,12 @@ O Makefile ainda exporta `LC_NUMERIC=C.UTF-8`.
 - **DONE** para a colisão padrão entre o smoke e o worker. O smoke usa
   um grupo próprio (`bakery-smoke-<pid>`), configurável com
   `SMOKE_KAFKA_GROUP`. Foi executado em containers com esse grupo.
-- **Estoque.** Toda mudança passa pelo livro `stock_movements`. Venda no
-  caixa e perda acima do saldo são recusadas (422). Já o pedido do iFood é
-  aceito mesmo acima do estoque e zera o produto. Itens com `externalCode`
+- **Estoque.** O saldo é por loja (`store_stock`, uma linha por produto em
+  cada loja) e toda mudança passa pelo livro `stock_movements`. Venda no
+  caixa e perda acima do saldo da loja são recusadas (422). Já o pedido do
+  iFood é aceito mesmo acima do estoque e zera o produto. Todo pedido do
+  iFood cai na primeira loja (`min(id)` de `stores`): ainda não há
+  roteamento de pedidos por loja. Itens com `externalCode`
   desconhecido são gravados sem baixa.
 - **Fiscal.** O cupom do caixa não é documento fiscal: não há NFC-e, SAT nem
   integração com a SEFAZ.
@@ -351,23 +354,30 @@ O Makefile ainda exporta `LC_NUMERIC=C.UTF-8`.
   `PIX_KEY`. Não há PSP, cobrança dinâmica nem webhook: o operador confirma
   o recebimento na tela da venda. Débito e crédito são registrados como pagos,
   sem integração com a maquininha (TEF).
-- **Caixa.** Só um caixa fica aberto por vez, para a loja inteira (índice
-  único parcial). Não há vários terminais nem caixa por operador.
+- **Caixa.** **DONE** para vários terminais: cada loja tem terminais, e o
+  índice único parcial permite um caixa aberto por terminal (V5). Não há
+  caixa por operador.
 - **E-mail.** O SMTP de desenvolvimento (Mailpit) não usa autenticação nem
   TLS, e os e-mails são texto puro.
 - **Tarefas diárias.** O alerta de estoque e o resumo do dia rodam uma vez,
   no primeiro ciclo a partir da hora configurada. Se o `bakery-jobs`
   ficar parado o dia inteiro, a tarefa daquele dia não é recuperada depois.
   O lembrete sai para retiradas nas próximas 24 h.
-- **Fuso.** Relatórios, agenda e horários usam o fuso fixo
-  `America/Sao_Paulo`.
+- **Fuso.** Cada loja tem a coluna `timezone`, escolhida no cadastro, mas
+  nada a usa ainda: relatórios (`bakery.repository.reports`), encomendas
+  (`bakery.repository.preorders`), a formatação de datas
+  (`bakery.util.format`) e as vendas do dia em `bakery.http.routes` usam o
+  fuso fixo `America/Sao_Paulo`.
 - **Segurança.**
-  - CSRF é mitigado apenas por `SameSite=Lax`, sem token anti-CSRF.
-  - Não há limite de tentativas de login.
+  - **DONE** — todo POST autenticado exige o token anti-CSRF da sessão
+    (campo `_csrf` ou header), além do cookie `SameSite=Lax`.
+  - **DONE** — o login bloqueia por 15 min o e-mail após 5 senhas erradas
+    seguidas e o IP após 20 (o IP só conta quando o proxy é confiável); a
+    resposta é 429.
   - O cookie não tem `Secure`, porque o serviço é HTTP local.
   - Sessões expiradas só são apagadas no próximo login.
-  - A troca de senha fica em `/account`. Não há edição de usuário pelo admin
-    nem recuperação de senha por e-mail.
+  - A troca de senha fica em `/account`. O admin cria e remove usuários, mas
+    não os edita, e não há recuperação de senha por e-mail.
   - O admin inicial usa `ADMIN_EMAIL`/`ADMIN_PASSWORD` (padrão
     `admin@bakery.local` / `padaria123`). Defina outra senha antes da
     primeira execução.

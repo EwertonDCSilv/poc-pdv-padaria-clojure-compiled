@@ -18,8 +18,9 @@
 ;; descrição, que vem do nome do arquivo, então `apply!` atualiza as
 ;; descrições antigas em flyway_schema_history antes de migrar.
 ;;
-;; A configuração vai por Properties: `locations(String...)` é varargs e não
-;; passa pela ponte JVM.
+;; A configuração vai por Properties (chaves `flyway.*`), que reúne as opções
+;; num lugar só. O varargs `locations(String...)` também funcionaria com
+;; `into-array` (verificado em 82c07e0).
 (ns bakery.db.migrations
   (:require [bakery.db.postgres :as pg])
   (:import (java.util Properties)

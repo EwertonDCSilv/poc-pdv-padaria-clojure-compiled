@@ -4,7 +4,7 @@
            (com.fasterxml.jackson.core JsonProcessingException)
            (java.math BigDecimal)))
 
-(def json "{\"id\":\"abc\",\"total\":12.5,\"qtd\":3,\"ok\":true,\"itens\":[{\"nome\":\"Pão\"},{\"nome\":\"Café\"}],\"nulo\":null}")
+(def json "{\"id\":\"abc\",\"total\":12.5,\"qty\":3,\"ok\":true,\"items\":[{\"name\":\"Pão\"},{\"name\":\"Café\"}],\"null\":null}")
 
 (defn tree [] (.readTree (ObjectMapper.) json))
 

@@ -2,7 +2,7 @@
   (:require [probe :refer [check-case]])
   (:import (java.sql DriverManager SQLException Statement)))
 
-(defn conn [] (DriverManager/getConnection "jdbc:postgresql://127.0.0.1:5544/bakery" "bakery" "bakery"))
+(defn conn [] (DriverManager/getConnection "jdbc:postgresql://127.0.0.1:5544/bakery" "bakery" "padaria"))
 
 (check-case "SQLException .getSQLState (violação de unicidade = 23505)"
       #(let [c (conn)]
