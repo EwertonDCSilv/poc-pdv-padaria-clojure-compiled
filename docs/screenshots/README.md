@@ -6,7 +6,7 @@ demonstração. As imagens não incluem senha preenchida nem token de sessão.
 - Os nomes, categorias e preços dos cinco produtos foram conferidos contra o
   [seed público do banco](../../db/init.sql).
 - Os clientes e endereços mostrados foram conferidos contra as listas fixas
-  de dados fictícios do [simulador de pedidos](../../src/padaria/ifood.clj).
+  de dados fictícios do [simulador de pedidos](../../src/bakery/ifood.clj).
 - Os itens e preços do pedido detalhado também correspondem ao seed. Totais,
   horários, identificadores e saldos são resultados da execução local de testes.
 
@@ -26,15 +26,15 @@ vêm das execuções locais do `make smoke`.
 | Arquivo | Tela |
 |---|---|
 | `login.png` | Login com os campos vazios |
-| `produtos.png` | Catálogo e resumo de estoque |
-| `pedidos.png` | Pedidos de demonstração com filtro RECEBIDO |
-| `pedido-detalhe.png` | Pedido confirmado, itens e ações disponíveis |
-| `produtos-mobile.png` | Catálogo no celular |
-| `painel.png` | Painel do dia: vendas, caixa, encomendas, reposição e integrações |
-| `caixa.png` | Caixa (PDV): catálogo, venda atual, últimas vendas e conferência |
-| `venda-pix.png` | Venda PIX pendente com QR Code e "copia e cola" |
-| `relatorios.png` | Relatórios do período com gráficos e exportação CSV |
-| `encomendas.png` | Agenda de encomendas com filtros por status |
+| `products.png` | Catálogo e resumo de estoque |
+| `orders.png` | Pedidos de demonstração com filtro RECEBIDO |
+| `order-detail.png` | Pedido confirmado, itens e ações disponíveis |
+| `products-mobile.png` | Catálogo no celular |
+| `dashboard.png` | Painel do dia: vendas, caixa, encomendas, reposição e integrações |
+| `register.png` | Caixa (PDV): catálogo, venda atual, últimas vendas e conferência |
+| `sale-pix.png` | Venda PIX pendente com QR Code e "copia e cola" |
+| `reports.png` | Relatórios do período com gráficos e exportação CSV |
+| `preorders.png` | Agenda de encomendas com filtros por status |
 
 O viewport desktop é 1440 × 1000 e o mobile é 390 × 844. As capturas incluem
 a página inteira, por isso a altura de alguns arquivos é maior que a janela.

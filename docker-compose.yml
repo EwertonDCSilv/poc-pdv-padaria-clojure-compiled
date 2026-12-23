@@ -4,26 +4,26 @@
 # - Perfil "app" (`make docker-up`): web, frontend, worker e tarefas, com a
 #   imagem compilada por docker/app.Dockerfile.
 # - Perfil "obs" (`make obs-up`): Grafana LGTM; ligue o OTLP com
-#   PADARIA_OTLP_URL=http://otel-lgtm:4318/v1/traces.
+#   BAKERY_OTLP_URL=http://otel-lgtm:4318/v1/traces.
 # - Perfil "ci" (scripts/ci-docker.sh): imagem de testes num projeto
-#   descartável; as variáveis *_PORTA vazias publicam portas efêmeras e o
+#   descartável; as variáveis *_PORT vazias publicam portas efêmeras e o
 #   nome dos containers segue COMPOSE_PROJECT_NAME.
-# - KAFKA_IMAGEM troca o broker (ex.: Kafka 4.4, ver README).
+# - KAFKA_IMAGE troca o broker (ex.: Kafka 4.4, ver README).
 x-build-app: &build-app
   context: .
   dockerfile: docker/app.Dockerfile
   additional_contexts:
-    compilador: service:compilador
+    compiler: service:compiler
 
 x-app-env: &app-env
-  DB_URL: jdbc:postgresql://postgres:5432/padaria
-  DB_PASSWORD_FILE: /run/secrets/db_senha
-  ADMIN_SENHA_FILE: /run/secrets/admin_senha
+  DB_URL: jdbc:postgresql://postgres:5432/bakery
+  DB_PASSWORD_FILE: /run/secrets/db_password
+  ADMIN_PASSWORD_FILE: /run/secrets/admin_password
   KAFKA_BOOTSTRAP: kafka:9092
   SMTP_HOST: mailpit
   SMTP_PORT: "1025"
   REDIS_URL: redis://redis:6379/0
-  CACHE_PREFIXO: padaria:v4
+  CACHE_PREFIX: bakery:v4
 
 x-app-deps: &app-deps
   postgres:
@@ -33,7 +33,7 @@ x-app-deps: &app-deps
   mailpit:
     condition: service_healthy
 
-x-app-secrets: &app-secrets [db_senha, admin_senha]
+x-app-secrets: &app-secrets [db_password, admin_password]
 
 x-app: &app
   image: randon-cljn-app
@@ -46,34 +46,34 @@ x-app: &app
   depends_on: *app-deps
 
 services:
-  compilador:
+  compiler:
     profiles: [app, ci]
     scale: 0
     build:
       context: ./docker
-      dockerfile: compilador.Dockerfile
+      dockerfile: compiler.Dockerfile
 
   ci:
     profiles: [ci]
     image: randon-cljn-ci
     build:
       <<: *build-app
-      target: testes
+      target: tests
     init: true
     secrets: *app-secrets
     environment:
       <<: *app-env
       MAILPIT_API: http://mailpit:8025/api/v1
-      PADARIA_OTLP_URL: "${PADARIA_OTLP_URL:-}"
-      PADARIA_TEMPO_URL: "${PADARIA_TEMPO_URL:-}"
+      BAKERY_OTLP_URL: "${BAKERY_OTLP_URL:-}"
+      BAKERY_TEMPO_URL: "${BAKERY_TEMPO_URL:-}"
     depends_on: *app-deps
 
-  interop-fase0:
+  interop-phase0:
     profiles: [ci]
-    image: randon-cljn-interop-fase0
+    image: randon-cljn-interop-phase0
     build:
       <<: *build-app
-      target: sondas
+      target: probes
     init: true
     environment: *app-env
     depends_on:
@@ -83,7 +83,7 @@ services:
   redis:
     image: redis:7.4-alpine
     ports:
-      - "127.0.0.1:${REDIS_PORTA-6380}:6379"
+      - "127.0.0.1:${REDIS_PORT-6380}:6379"
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -95,17 +95,17 @@ services:
     image: postgres:16-alpine
     container_name: ${COMPOSE_PROJECT_NAME:-randon-cljn}-postgres
     environment:
-      POSTGRES_DB: padaria
-      POSTGRES_USER: padaria
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_senha
-    secrets: [db_senha]
+      POSTGRES_DB: bakery
+      POSTGRES_USER: bakery
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
     ports:
-      - "127.0.0.1:${PG_PORTA-5544}:5432"
+      - "127.0.0.1:${PG_PORT-5544}:5432"
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
-      - padaria-data:/var/lib/postgresql/data
+      - bakery-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U padaria -d padaria"]
+      test: ["CMD-SHELL", "pg_isready -U bakery -d bakery"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -114,10 +114,10 @@ services:
   # broker é kafka:9092; do host, 127.0.0.1:9094. Os logs ficam no volume
   # kafka-data; CLUSTER_ID vem do ambiente só ao migrar um broker existente.
   kafka:
-    image: ${KAFKA_IMAGEM:-apache/kafka:3.9.0}
+    image: ${KAFKA_IMAGE:-apache/kafka:3.9.0}
     container_name: ${COMPOSE_PROJECT_NAME:-randon-cljn}-kafka
     ports:
-      - "127.0.0.1:${KAFKA_PORTA-9094}:9094"
+      - "127.0.0.1:${KAFKA_PORT-9094}:9094"
     volumes:
       - kafka-data:/var/lib/kafka/data
     environment:
@@ -126,7 +126,7 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:${KAFKA_PORTA:-9094}
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:${KAFKA_PORT:-9094}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
@@ -142,14 +142,14 @@ services:
       timeout: 10s
       retries: 40
 
-  # SMTP de desenvolvimento: recebe os e-mails do binário padaria-tarefas
+  # SMTP de desenvolvimento: recebe os e-mails do binário bakery-jobs
   # (Jakarta Mail) e mostra a caixa de entrada em http://127.0.0.1:8025.
   mailpit:
     image: axllent/mailpit:v1.21
     container_name: ${COMPOSE_PROJECT_NAME:-randon-cljn}-mailpit
     ports:
-      - "127.0.0.1:${SMTP_PORTA-1025}:1025"
-      - "127.0.0.1:${MAILPIT_PORTA-8025}:8025"
+      - "127.0.0.1:${SMTP_PORT-1025}:1025"
+      - "127.0.0.1:${MAILPIT_PORT-8025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 3s
@@ -159,18 +159,18 @@ services:
   # A API escuta em 8080 na rede Compose. O painel público fica no frontend.
   web:
     <<: *app
-    command: ["padaria"]
+    command: ["bakery"]
     environment:
       <<: *app-env
-      PADARIA_OTLP_URL: "${PADARIA_OTLP_URL:-}"
-      PADARIA_API_ONLY: "true"
+      BAKERY_OTLP_URL: "${BAKERY_OTLP_URL:-}"
+      BAKERY_API_ONLY: "true"
       # O nginx do frontend sobrescreve X-Real-IP. A porta da API publicada
       # em 127.0.0.1 aceita o header de clientes locais.
-      PADARIA_CONFIAR_PROXY: "true"
+      BAKERY_TRUST_PROXY: "true"
       PORT: "8081"
-      PORTA_PUBLICA: "8080"
+      PUBLIC_PORT: "8080"
     ports:
-      - "127.0.0.1:${API_PORTA:-8081}:8080"
+      - "127.0.0.1:${API_PORT:-8081}:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/ready"]
       interval: 15s
@@ -187,7 +187,7 @@ services:
     profiles: [app]
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${WEB_PORTA:-8080}:8080"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
     depends_on:
       web:
         condition: service_healthy
@@ -195,18 +195,18 @@ services:
   # Worker e tarefas esperam o web saudável: é ele que aplica as migrações.
   worker:
     <<: *app
-    command: ["padaria-worker"]
+    command: ["bakery-worker"]
     depends_on:
       <<: *app-deps
       web:
         condition: service_healthy
 
-  tarefas:
+  jobs:
     <<: *app
-    command: ["padaria-tarefas"]
+    command: ["bakery-jobs"]
     environment:
       <<: *app-env
-      PADARIA_OTLP_URL: "${PADARIA_OTLP_URL:-}"
+      BAKERY_OTLP_URL: "${BAKERY_OTLP_URL:-}"
     depends_on:
       <<: *app-deps
       web:
@@ -217,9 +217,9 @@ services:
     image: grafana/otel-lgtm@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
     profiles: [obs]
     ports:
-      - "127.0.0.1:${GRAFANA_PORTA-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT-3000}:3000"
     volumes:
-      - observabilidade-data:/data
+      - observability-data:/data
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health >/dev/null && curl -fsS http://127.0.0.1:3200/ready >/dev/null"]
       interval: 3s
@@ -227,15 +227,15 @@ services:
       retries: 40
       start_period: 20s
 
-# Senhas por Docker secrets. Sem PADARIA_SEGREDOS, valem os valores públicos
-# de desenvolvimento em docker/segredos-dev (ver o LEIAME de lá).
+# Senhas por Docker secrets. Sem BAKERY_SECRETS, valem os valores públicos
+# de desenvolvimento em docker/secrets-dev (ver o README de lá).
 secrets:
-  db_senha:
-    file: ${PADARIA_SEGREDOS:-./docker/segredos-dev}/db_senha
-  admin_senha:
-    file: ${PADARIA_SEGREDOS:-./docker/segredos-dev}/admin_senha
+  db_password:
+    file: ${BAKERY_SECRETS:-./docker/secrets-dev}/db_password
+  admin_password:
+    file: ${BAKERY_SECRETS:-./docker/secrets-dev}/admin_password
 
 volumes:
-  padaria-data:
+  bakery-data:
   kafka-data:
-  observabilidade-data:
+  observability-data:

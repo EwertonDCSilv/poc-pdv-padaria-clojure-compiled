@@ -25,25 +25,25 @@ function Icon({ name, ...props }) {
 }
 
 function Brand() {
-  return <a className="brand" href="/painel"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">Ponto de venda</span></span></a>;
+  return <a className="brand" href="/dashboard"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">Ponto de venda</span></span></a>;
 }
 
 function Sidebar({ user, open, busy }) {
-  const links = [['/painel', 'home', 'Painel'], ['/caixa', 'register', 'Caixa (PDV)'], ['/produtos', 'products', 'Produtos'], ['/encomendas', 'cake', 'Encomendas'], ['/pedidos', 'orders', 'Pedidos iFood']];
-  const grupos = [
+  const links = [['/dashboard', 'home', 'Painel'], ['/register', 'register', 'Caixa (PDV)'], ['/products', 'products', 'Produtos'], ['/preorders', 'cake', 'Encomendas'], ['/orders', 'orders', 'Pedidos iFood']];
+  const groups = [
     ['Operação', links],
-    ...(user.role === 'admin' ? [['Gestão', [['/relatorios', 'chart', 'Relatórios'], ['/promocoes', 'tag', 'Promoções'], ['/lojas', 'store', 'Lojas'], ['/usuarios', 'users', 'Usuários'], ['/auditoria', 'shield', 'Auditoria']]]] : []),
+    ...(user.role === 'admin' ? [['Gestão', [['/reports', 'chart', 'Relatórios'], ['/promotions', 'tag', 'Promoções'], ['/stores', 'store', 'Lojas'], ['/users', 'users', 'Usuários'], ['/audit', 'shield', 'Auditoria']]]] : []),
   ];
   return <aside className={`sidebar ${open ? 'is-open' : ''}`} id="navigation">
     <Brand/>
-    <nav aria-label="Menu principal">{grupos.map(([grupo, itens]) => <section key={grupo} aria-label={grupo}>
-      <p className="nav-label">{grupo}</p>
-      {itens.map(([href, icon, label]) => {
+    <nav aria-label="Menu principal">{groups.map(([group, items]) => <section key={group} aria-label={group}>
+      <p className="nav-label">{group}</p>
+      {items.map(([href, icon, label]) => {
         const active = location.pathname === href || location.pathname.startsWith(`${href}/`);
         return <a key={href} href={href} className={`nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}><Icon name={icon}/>{label}</a>;
       })}
     </section>)}</nav>
-    <div className="user-profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><a className="profile-link" href="/conta" title="Minha conta"><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Administrador' : 'Atendente'} · minha conta</small></a><form method="post" action="/logout"><button className="icon-button" type="submit" aria-label="Sair da conta" title="Sair da conta" disabled={busy}><Icon name="logout"/></button></form></div>
+    <div className="user-profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><a className="profile-link" href="/account" title="Minha conta"><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Administrador' : 'Atendente'} · minha conta</small></a><form method="post" action="/logout"><button className="icon-button" type="submit" aria-label="Sair da conta" title="Sair da conta" disabled={busy}><Icon name="logout"/></button></form></div>
   </aside>;
 }
 
@@ -106,16 +106,16 @@ function App() {
   }, [open]);
 
   useEffect(() => {
-    const every = { pedidos: 5000, painel: 30000 }[page?.pagina];
+    const every = { orders: 5000, dashboard: 30000 }[page?.page];
     if (!every) return;
-    const current = page.pagina;
+    const current = page.page;
     const timer = window.setInterval(async () => {
       if (inFlight.current || document.hidden) return;
       const id = requestId.current;
       try {
         const result = await requestPage(location.href);
         if (id === requestId.current && !inFlight.current) {
-          if (result.page.pagina === current) setPage(result.page);
+          if (result.page.page === current) setPage(result.page);
           else load(location.href, {}, 'replace');
         }
       } catch (err) {
@@ -123,7 +123,7 @@ function App() {
       }
     }, every);
     return () => window.clearInterval(timer);
-  }, [page?.pagina, load]);
+  }, [page?.page, load]);
 
   function navigate(event) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -150,9 +150,9 @@ function App() {
     }
   }
 
-  const notice = error && <p role="alert" className="alerta">{error} <button type="button" className="btn sec" onClick={() => load(location.href, {}, 'replace')}>Recarregar</button></p>;
+  const notice = error && <p role="alert" className="alert">{error} <button type="button" className="btn sec" onClick={() => load(location.href, {}, 'replace')}>Recarregar</button></p>;
   const content = <main id="page-content" tabIndex={-1} aria-busy={busy}>{notice}{page ? <fieldset className="page-fields" disabled={busy} key={version}><Page page={page}/></fieldset> : <p role="status">Carregando painel…</p>}</main>;
-  const user = page?.usuario && { name: page.usuario.nome, role: page.usuario.papel, place: page.usuario.terminal ? `${page.usuario.loja} · ${page.usuario.terminal}` : page.usuario.loja_atual };
+  const user = page?.user && { name: page.user.name, role: page.user.role, place: page.user.terminal ? `${page.user.store} · ${page.user.terminal}` : page.user.current_store };
 
   if (!user) return <div className="login-layout" onClick={navigate} onSubmit={submit}>
     <section className="login-story"><Brand/><div className="login-context"><h1>Painel da padaria</h1><p>Caixa, estoque e encomendas.</p></div></section>

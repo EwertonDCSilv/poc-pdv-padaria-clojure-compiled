@@ -1,37 +1,37 @@
 (ns probes.04-json-jackson
-  (:require [sonda :refer [caso]])
+  (:require [probe :refer [check-case]])
   (:import (com.fasterxml.jackson.databind ObjectMapper JsonNode)
            (com.fasterxml.jackson.core JsonProcessingException)
            (java.math BigDecimal)))
 
 (def json "{\"id\":\"abc\",\"total\":12.5,\"qtd\":3,\"ok\":true,\"itens\":[{\"nome\":\"Pão\"},{\"nome\":\"Café\"}],\"nulo\":null}")
 
-(defn arvore [] (.readTree (ObjectMapper.) json))
+(defn tree [] (.readTree (ObjectMapper.) json))
 
-(caso "readTree + .path + .asText" #(.asText (.path (arvore) "id")))
-(caso ".get(String) + .asLong" #(.asLong (.get (arvore) "qtd")))
-(caso ".decimalValue -> BigDecimal" #(str (.decimalValue (.get (arvore) "total"))))
-(caso ".asDouble" #(.asDouble (.get (arvore) "total")))
-(caso ".asBoolean" #(.asBoolean (.get (arvore) "ok")))
-(caso ".get(int) em array (long nativo -> int)" #(.asText (.get (.get (.get (arvore) "itens") 1) "nome")))
-(caso ".size de array" #(.size (.get (arvore) "itens")))
-(caso ".isNull / .isMissingNode" #(let [a (arvore)] [(.isNull (.get a "nulo")) (.isMissingNode (.path a "x"))]))
-(caso ".get de campo ausente -> nil" #(nil? (.get (arvore) "inexistente")))
-(caso "iterar array via .elements" #(let [it (.elements (.get (arvore) "itens"))]
-                                     (loop [acc []] (if (.hasNext it) (recur (conj acc (.asText (.path (.next it) "nome")))) acc))))
-(caso "createObjectNode .put String" #(str (.put (.createObjectNode (ObjectMapper.)) "nome" "Pão")))
-(caso ".put long (sobrecarga int/long/Long...)" #(str (.put (.createObjectNode (ObjectMapper.)) "qtd" 3)))
-(caso ".put double" #(str (.put (.createObjectNode (ObjectMapper.)) "preco" 4.5)))
-(caso ".put BigDecimal" #(str (.put (.createObjectNode (ObjectMapper.)) "preco" (BigDecimal. "4.50"))))
-(caso ".put boolean" #(str (.put (.createObjectNode (ObjectMapper.)) "ok" true)))
-(caso ".putArray + .add + .addObject" #(let [o (.createObjectNode (ObjectMapper.))
-                                             arr (.putArray o "itens")]
+(check-case "readTree + .path + .asText" #(.asText (.path (tree) "id")))
+(check-case ".get(String) + .asLong" #(.asLong (.get (tree) "qty")))
+(check-case ".decimalValue -> BigDecimal" #(str (.decimalValue (.get (tree) "total"))))
+(check-case ".asDouble" #(.asDouble (.get (tree) "total")))
+(check-case ".asBoolean" #(.asBoolean (.get (tree) "ok")))
+(check-case ".get(int) em array (long nativo -> int)" #(.asText (.get (.get (.get (tree) "items") 1) "name")))
+(check-case ".size de array" #(.size (.get (tree) "items")))
+(check-case ".isNull / .isMissingNode" #(let [a (tree)] [(.isNull (.get a "null")) (.isMissingNode (.path a "x"))]))
+(check-case ".get de campo ausente -> nil" #(nil? (.get (tree) "missing")))
+(check-case "iterar array via .elements" #(let [it (.elements (.get (tree) "items"))]
+                                     (loop [acc []] (if (.hasNext it) (recur (conj acc (.asText (.path (.next it) "name")))) acc))))
+(check-case "createObjectNode .put String" #(str (.put (.createObjectNode (ObjectMapper.)) "name" "Pão")))
+(check-case ".put long (sobrecarga int/long/Long...)" #(str (.put (.createObjectNode (ObjectMapper.)) "qty" 3)))
+(check-case ".put double" #(str (.put (.createObjectNode (ObjectMapper.)) "price" 4.5)))
+(check-case ".put BigDecimal" #(str (.put (.createObjectNode (ObjectMapper.)) "price" (BigDecimal. "4.50"))))
+(check-case ".put boolean" #(str (.put (.createObjectNode (ObjectMapper.)) "ok" true)))
+(check-case ".putArray + .add + .addObject" #(let [o (.createObjectNode (ObjectMapper.))
+                                             arr (.putArray o "items")]
                                          (.add arr "x")
-                                         (.put (.addObject arr) "nome" "y")
+                                         (.put (.addObject arr) "name" "y")
                                          (str o)))
-(caso "writeValueAsString de mapa nativo" #(.writeValueAsString (ObjectMapper.) {"a" 1 "b" [1 2]}))
-(caso "writeValueAsString de vetor nativo" #(.writeValueAsString (ObjectMapper.) ["a" 1]))
-(caso "JSON malformado -> catch JsonProcessingException"
-      #(try (.readTree (ObjectMapper.) "{oops") :sem-erro
+(check-case "writeValueAsString de mapa nativo" #(.writeValueAsString (ObjectMapper.) {"a" 1 "b" [1 2]}))
+(check-case "writeValueAsString de vetor nativo" #(.writeValueAsString (ObjectMapper.) ["a" 1]))
+(check-case "JSON malformado -> catch JsonProcessingException"
+      #(try (.readTree (ObjectMapper.) "{oops") :no-error
             (catch JsonProcessingException e (str "capturado: " (subs (.getOriginalMessage e) 0 20)))))
-(caso "instance? JsonNode" #(instance? JsonNode (arvore)))
+(check-case "instance? JsonNode" #(instance? JsonNode (tree)))
