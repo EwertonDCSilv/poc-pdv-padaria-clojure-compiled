@@ -24,7 +24,7 @@ locale pt-BR, sobrecargas, fechamento de recursos e cabeçalhos HTTP.
 
 ## Limitações em aberto e issues
 
-29 grupos de limitações do compilador, runtime e imagem oficial.
+33 grupos de limitações do compilador, runtime e imagem oficial.
 Cada linha agrupa sintomas da mesma área de acompanhamento. Requisitos da
 aplicação ficam na seção 10. Varargs com array explícito já funciona, conforme
 [#597](https://github.com/EwertonDCSilv/clojure-compiler/issues/597).
@@ -34,7 +34,11 @@ aplicação ficam na seção 10. Varargs com array explícito já funciona, conf
 | Conversão de coleções nativas para tipos Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
 | `Base64.Encoder.encodeToString` com receptor do registro nativo | [#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739) |
 | `type` de handles e mensagem de algumas exceções Java | [#444](https://github.com/EwertonDCSilv/clojure-compiler/issues/444) |
-| `instance?` falso para `BigDecimal` (regressão em `82c07e0`) e para superclasses/interfaces | Nenhuma registrada |
+| `instance?` falso para handle Java quando a classe é do registro nativo (`BigDecimal`, `Number`, `List`, `Exception`…) | [#1239](https://github.com/EwertonDCSilv/clojure-compiler/issues/1239) |
+| `BigDecimal` da JVM (handle) e `T_BIGDEC` nativo não se convertem | [#1238](https://github.com/EwertonDCSilv/clojure-compiler/issues/1238) |
+| `host-object` do registro nativo (`File`, `Path`, `ByteBuffer`) como argumento ou receptor Java | [#1240](https://github.com/EwertonDCSilv/clojure-compiler/issues/1240) |
+| `String.` e `.getBytes` só com `"UTF-8"`; `Charset` da JVM rejeitado | [#1241](https://github.com/EwertonDCSilv/clojure-compiler/issues/1241) |
+| Classe Java como valor é um símbolo (`str`, `symbol?`, `class`, `=`) | [#1242](https://github.com/EwertonDCSilv/clojure-compiler/issues/1242) |
 | `reify` além de `IReduceInit` | [#540](https://github.com/EwertonDCSilv/clojure-compiler/issues/540) |
 | `proxy` | [#538](https://github.com/EwertonDCSilv/clojure-compiler/issues/538) |
 | Callbacks Java com função nativa | [#445](https://github.com/EwertonDCSilv/clojure-compiler/issues/445) |
@@ -90,7 +94,7 @@ o tipo do objeto.
 | Mapa, vetor ou função nativa como argumento Java | **DONE** para a passagem silenciosa de `null`. A ponte rejeita o valor antes de chamar Java e informa `:index` e `:native-type` em `:jvm-unsupported-value`. O argumento explícito `nil` passa como `null` | `Properties`, `List/of` e árvore de `JsonNode` |
 | `byte[]` nos dois sentidos | **DONE** — `String.getBytes`, `MessageDigest.digest`, `Arrays.toString` e cópia de volta de `SecureRandom.nextBytes` verificados | `bakery.util.security` usa `byte-array`; o cache mantém o `ByteBuffer` na JVM durante o hash |
 | Arrays Java de outros tipos | **DONE** — `alength` de `char[]`, `vec` de `char[]` e `int[]`, e `count` do `int[]` de `executeBatch` verificados. `into-array`, `to-array`, `make-array`, `aget` e `aset` funcionam com a ponte | A aplicação continua executando instruções JDBC individualmente |
-| Base64 via `Base64/getEncoder` em receptor do registro nativo | A codificação com `.encodeToString` falha com `:jvm-unsupported-value` no receptor ([#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739)). A decodificação com `Base64/getDecoder` passou | `HexFormat` para transportar bytes como texto hexadecimal |
+| Base64 via `Base64/getEncoder` em receptor do registro nativo | A codificação com `.encodeToString` falha com `:jvm-unsupported-value` no receptor ([#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739)). A decodificação com `Base64/getDecoder` passou. É um caso da família de [#1240](https://github.com/EwertonDCSilv/clojure-compiler/issues/1240) | `HexFormat` para transportar bytes como texto hexadecimal |
 | `count` de `ArrayList` e `get` de `HashMap` | **DONE** — devolvem o tamanho e o valor do objeto | Disponíveis diretamente pelo core |
 | `List`, `Iterable` e `Map` Java | **DONE** para iteração. `List` continua sendo um handle e `vector?` devolve `false`. A ponte percorre `Iterable` de forma ávida e converte entradas de `Map` em vetores `[k v]` | O consumidor Kafka percorre o resultado de `poll` |
 | Igualdade e busca por handles equivalentes | **DONE** — listas Java de mesmo conteúdo comparam como iguais e uma lista equivalente recupera o valor de uma chave de mapa nativo | As contas monetárias continuam em `BigDecimal` |
@@ -98,7 +102,7 @@ o tipo do objeto.
 | Keywords nativas como argumento Java | **DONE** — `:a/b` chega como a string `"a/b"` | Suporte verificado com `ArrayList.add` |
 | `with-open` em recursos Java | **DONE** — a sonda confirmou o fechamento de um `PrintWriter` | `bakery.util.json/parse` usa `with-open` |
 | `class` e `type` de handle | **DONE** para `class`, que devolve a classe real (`java.util.ArrayList`). `type` ainda devolve `java.lang.Object` | `class` ou `(.getName (.getClass x))` |
-| Varargs Java | **DONE** para o array explícito, como `(Paths/get "a" (into-array String ["b" "c"]))`. `List/of` com 12 argumentos soltos continua falhando | `ArrayList` para a lista montada a partir de mais argumentos |
+| Varargs Java | **DONE** — o array explícito funciona, como `(Paths/get "a" (into-array String ["b" "c"]))` e `(.locations (Flyway/configure) (into-array String [...]))`. `List/of` com 12 argumentos soltos também falha na JVM, que exige o array: não é limitação do compilador | `ArrayList` para a lista montada a partir de mais argumentos |
 | Iterador de classe não pública | **DONE** — `hasNext` e `next` funcionam no iterador de `ObjectNode.fieldNames()` | A leitura JSON em streaming preserva a precisão decimal |
 | `ex-message` em exceções Java | A sonda com `NumberFormatException` retorna a mensagem. Com `JsonEOFException`, `ex-message` retorna `nil` e `.getMessage` retorna a mensagem | `(or (ex-message e) (.getMessage e))` |
 | `System/getProperty "java.version"` | **DONE** — devolve `"21"` (antes devolvia `nil`) | Sem uso na aplicação |
@@ -156,22 +160,37 @@ Funcionou sem contorno:
   desconhecido em extend-type: java.util.Date`).
 - **DONE** em `82c07e0` ([#604](https://github.com/EwertonDCSilv/clojure-compiler/issues/604)):
   uma classe usada como valor (`RoundingMode` ou `BigDecimal` sozinho)
-  resolve; `(str RoundingMode)` devolve `java.math.RoundingMode`.
+  resolve. A classe é representada pelo símbolo do nome: `(str RoundingMode)`
+  devolve `java.math.RoundingMode` (na JVM, `class java.math.RoundingMode`),
+  `symbol?` é verdadeiro e `(class RoundingMode)` é `clojure.lang.Symbol`
+  ([#1242](https://github.com/EwertonDCSilv/clojure-compiler/issues/1242)).
 - **Regressão em `82c07e0` (22/12/2026):** `(instance? BigDecimal x)` sobre
   um handle de `java.math.BigDecimal` passou a devolver `false`; em `628676d`
   devolvia `true`. `ArrayList` e `SQLException` continuam reconhecidos, e
   `instance?` com superclasse ou interface (`Number`, `java.util.List`,
-  `Exception`) já dava `false` nas duas versões. Na mesma revisão, `class`
-  de handle passou a funcionar e `(= BigDecimal (class x))` dá `true`, mas
-  `type` devolve `java.lang.Object`. Contorno em `bakery.util.json/node`, que
-  compara a classe. Sonda: `target/probe-bigdec/s3.clj`.
-- A escolha de construtor compara o tipo exato do argumento:
-  `(RecordHeader. "k" (.encode StandardCharsets/UTF_8 s))` dá `No matching
-  ctor` porque `encode` devolve `HeapByteBuffer`, subclasse do `ByteBuffer`
-  declarado. Contorno em `bakery.infra.kafka`: `Headers.add(String, byte[])` com o
+  `Exception`) já dava `false` nas duas versões. O padrão: `instance?` só
+  consulta a JVM quando a classe não é do registro nativo, e `BigDecimal`
+  entrou no registro com a torre numérica (#914). Com classes só da JVM, até
+  interfaces acertam (`java.time.temporal.Temporal`). Issue [#1239](https://github.com/EwertonDCSilv/clojure-compiler/issues/1239).
+  Na mesma revisão, `class` de handle passou a funcionar e `(= BigDecimal
+  (class x))` dá `true`, mas `type` devolve `java.lang.Object`. Contorno em
+  `bakery.util.json/node`, que compara a classe.
+- Desde `82c07e0` há dois `BigDecimal`: `(BigDecimal. s)`, o JDBC e o Jackson
+  devolvem um handle da JVM, e `1.5M`/`bigdec` produzem o `T_BIGDEC` nativo.
+  O handle não satisfaz `decimal?` nem `=` com o nativo e não entra em `+`; o
+  nativo não pode ser receptor nem argumento de método Java
+  (`:native-type :value`). Issue [#1238](https://github.com/EwertonDCSilv/clojure-compiler/issues/1238). O PDV usa só handles e métodos de
+  `BigDecimal`, nunca `bigdec` nem literais `M`.
+- `(RecordHeader. "k" (.encode StandardCharsets/UTF_8 s))` dá `No matching
+  ctor`. Correção do registro anterior: não é seleção por tipo exato.
+  `RecordHeader` só tem `(String, byte[])` e `(ByteBuffer, ByteBuffer)`, e a
+  JVM também recusa a chamada. Além disso, o `ByteBuffer` de `.encode` é um
+  `host-object` do registro nativo, que não entra em métodos Java
+  ([#1240](https://github.com/EwertonDCSilv/clojure-compiler/issues/1240)). Contorno em `bakery.infra.kafka`: `Headers.add(String, byte[])` com o
   `byte[]` criado no lado Java por `org.apache.kafka.common.utils.Utils/utf8`,
   que também decodifica o header na leitura. `(String. bytes charset)` com um
-  `byte[]` da JVM falha, porque `String` é do registro nativo (seção 5).
+  objeto `Charset` falha, e com o nome de um charset só aceita `"UTF-8"`,
+  porque `String` é do registro nativo (seção 5, [#1241](https://github.com/EwertonDCSilv/clojure-compiler/issues/1241)).
 - **DONE** em `82c07e0` ([#603](https://github.com/EwertonDCSilv/clojure-compiler/issues/603)):
   campos públicos funcionam com `(.-x point)` e `(.x point)`, `(set! (.-x
   point) 5)` altera o campo e `(:x (bean point))` devolve o valor.
@@ -204,8 +223,9 @@ Funcionam: `Long/parseLong`, `Integer/parseInt`, `Double/parseDouble`,
 `java.io.File` também fica no lado nativo em `82c07e0`: `(.toPath (File. d))`
 devolve um `host-object`, e passá-lo a `Files/newDirectoryStream` dá
 `:jvm-unsupported-value` (argumento 0 sem equivalente Java). O `:import` não
-muda isso. Contorno: `(.getPath (FileSystems/getDefault) d (into-array String
-[]))`, que cria o `Path` na JVM (teste das migrações em `migrations_test`).
+muda isso, e `(FileInputStream. (File. p))` falha do mesmo jeito. Contorno:
+`(.getPath (FileSystems/getDefault) d (into-array String []))`, que cria o
+`Path` na JVM (teste das migrações em `migrations_test`). Issue [#1240](https://github.com/EwertonDCSilv/clojure-compiler/issues/1240).
 
 Contornos usados:
 
