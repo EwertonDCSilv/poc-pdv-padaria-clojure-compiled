@@ -14,19 +14,19 @@
 ;; TAREFAS_DIARIAS=nao desliga as tarefas diárias (testes).
 (ns padaria.tarefas
   (:require [clojure.string :as str]
-            [padaria.config :as config]
+            [padaria.infra.config :as config]
             [padaria.db.migracoes :as migracoes]
             [padaria.db.postgres :as pg]
-            [padaria.email :as email]
-            [padaria.eventos :as eventos]
-            [padaria.formato :as formato]
-            [padaria.log :as plog]
+            [padaria.infra.email :as email]
+            [padaria.infra.eventos :as eventos]
+            [padaria.util.formato :as formato]
+            [padaria.observabilidade.log :as plog]
             [padaria.model.encomenda :as encomenda]
-            [padaria.relatorios :as relatorios]
+            [padaria.services.relatorios :as relatorios]
             [padaria.repository.encomendas :as encomendas]
             [padaria.repository.estoque :as estoque]
             [padaria.repository.outbox :as outbox]
-            [padaria.trace :as trace])
+            [padaria.observabilidade.trace :as trace])
   (:import (java.util.concurrent TimeUnit)))
 
 (defn- log

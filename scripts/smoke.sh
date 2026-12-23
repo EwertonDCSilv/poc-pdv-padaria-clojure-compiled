@@ -59,7 +59,7 @@ esperar() {
 }
 
 # csrf COOKIES -> token anti-CSRF da sessão do jar: SHA-256 de "csrf:" e dos
-# bytes do token de sessão (padaria.seguranca/csrf). Vazio sem sessão.
+# bytes do token de sessão (padaria.util.seguranca/csrf). Vazio sem sessão.
 csrf() {
   local t
   t="$(awk -F'\t' '$6 == "padaria_sessao" {print $7}' "$1" 2>/dev/null | tail -1)"

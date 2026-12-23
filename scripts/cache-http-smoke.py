@@ -30,7 +30,7 @@ class Cliente:
             SemRedirecionar(), urllib.request.HTTPCookieProcessor(self.cookies))
 
     def csrf(self):
-        """Token anti-CSRF da sessão atual (padaria.seguranca/csrf), ou None."""
+        """Token anti-CSRF da sessão atual (padaria.util.seguranca/csrf), ou None."""
         for c in self.cookies:
             if c.name == "padaria_sessao":
                 return hashlib.sha256(b"csrf:" + bytes.fromhex(c.value)).hexdigest()

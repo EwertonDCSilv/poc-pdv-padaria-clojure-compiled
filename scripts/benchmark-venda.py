@@ -62,7 +62,7 @@ class Comparacao(Ensaio):
                       for l in (RAIZ / "deps.lock").read_text().splitlines()
                       if l.strip() and not l.lstrip().startswith("#"))
         test = self.docker("exec", "-e", "CLJN_JVM_CLASSPATH=" + cp,
-                           webs[1]["nome"], "/selection-test")
+                           webs[1]["nome"], "/selection-test", "repository.produtos")
         (self.saida / "selection-test.log").write_text(test.stdout + test.stderr)
         assert "0 falhas" in test.stdout, test.stdout
         self.dados["teste_jdbc"] = test.stdout.strip()

@@ -4,7 +4,7 @@
 ;; servidor nativo calcula content-length e decide a persistência HTTP/1.1.
 (ns padaria.http.response
   (:require [clojure.string :as str]
-            [padaria.json :as json]))
+            [padaria.util.json :as json]))
 
 (defn html
   "Resposta HTML com `status` (200 por padrão)."

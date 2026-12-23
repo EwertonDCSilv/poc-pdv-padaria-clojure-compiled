@@ -3,8 +3,8 @@
 (ns padaria.http.cache
   (:require [clojure.string :as str]
             [padaria.db.postgres :as pg]
-            [padaria.formato :as formato]
-            [padaria.json :as json]))
+            [padaria.util.formato :as formato]
+            [padaria.util.json :as json]))
 
 (defn elegivel? [req]
   (boolean (and (= :get (:method req)) (:usuario req)

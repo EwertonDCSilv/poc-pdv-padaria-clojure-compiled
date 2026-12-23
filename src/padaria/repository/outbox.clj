@@ -7,7 +7,7 @@
 ;; novo. Falhas recuam exponencialmente (`espera-segundos`).
 (ns padaria.repository.outbox
   (:require [padaria.db.postgres :as pg]
-            [padaria.trace :as trace]))
+            [padaria.observabilidade.trace :as trace]))
 
 (defn- inserir!
   "Grava a mensagem com o traceparent W3C da requisição em curso (ou NULL),

@@ -29,8 +29,7 @@ WORKER := $(CURDIR)/target/padaria-worker
 SIM := $(CURDIR)/target/ifood-sim
 TAREFAS := $(CURDIR)/target/padaria-tarefas
 UNIT := $(CURDIR)/target/unit-test
-CACHE_TEST := $(CURDIR)/target/cache-test
-VENDA_SELECTION_TEST := $(CURDIR)/target/venda-selection-test
+E2E := $(CURDIR)/target/e2e-test
 SOURCES := $(shell find src -name '*.clj')
 TESTS := $(shell find test -name '*.clj')
 
@@ -45,7 +44,7 @@ N ?= 1
 
 .PHONY: help deps deps-lock up down reset psql topics compilador build run worker tarefas sim sim-invalido \
         test smoke check ci obs-up obs-smoke interop-probes interop-fase0 interop-fase0-lock clean frontend frontend-dev \
-        imagem stack docker-up docker-down docker-logs docker-sim docker-smoke cache-test venda-selection-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
+        imagem stack docker-up docker-down docker-logs docker-sim docker-smoke e2e-test cache-http-smoke docker-cache-http-smoke resiliencia keepalive
 
 help:
 	@echo "make deps            instala os jars do deps.lock (confere SHA-256)"
@@ -65,8 +64,7 @@ help:
 	@echo "make sim N=5         publica N pedidos simulados do iFood"
 	@echo "make sim-invalido    publica uma mensagem malformada (vai para a DLQ)"
 	@echo "make test            testes unitários (JVM, sem banco nem Kafka)"
-	@echo "make cache-test      integração Redis + PostgreSQL: TTL, invalidação, rollback e locks"
-	@echo "make venda-selection-test seleção JDBC do carrinho e equivalência da validação (tabela temporária)"
+	@echo "make e2e-test        e2e com PostgreSQL e Redis reais (test/e2e): cache, snapshot, locks e seleção da venda"
 	@echo "make cache-http-smoke cache entre duas instâncias e corrida venda/fechamento"
 	@echo "make resiliencia     carga HTTP e falhas numa stack Docker descartável (exige wrk)"
 	@echo "make keepalive       compara Connection: keep-alive e close com prova de socket, CPU e RAM"
@@ -163,23 +161,17 @@ sim-invalido: $(SIM)
 	$(SIM) 1 --invalido
 
 $(UNIT): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
-	$(call compilar,test/padaria/unit_test.clj,$@,--source-path test)
+	$(call compilar,test/unit/padaria/unit_test.clj,$@,--source-path test/unit --source-path test/support)
 
 test: $(UNIT)
 	$(UNIT)
 	npm --prefix frontend test
 
-$(CACHE_TEST): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
-	$(call compilar,test/padaria/cache_integration.clj,$@,--source-path test)
+$(E2E): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
+	$(call compilar,test/e2e/padaria/e2e_test.clj,$@,--source-path test/e2e --source-path test/support)
 
-cache-test: $(CACHE_TEST)
-	$(CACHE_TEST)
-
-$(VENDA_SELECTION_TEST): $(SOURCES) $(TESTS) $(DEPS) $(COMPILADOR)
-	$(call compilar,test/padaria/venda_selection_integration.clj,$@,--source-path test)
-
-venda-selection-test: $(VENDA_SELECTION_TEST)
-	$(VENDA_SELECTION_TEST)
+e2e-test: $(E2E)
+	$(E2E)
 
 cache-http-smoke: build
 	python3 scripts/cache-http-smoke.py
@@ -196,7 +188,7 @@ keepalive: imagem
 smoke: build
 	scripts/smoke.sh $(WEB) $(WORKER) $(SIM) $(TAREFAS)
 
-check: test cache-test venda-selection-test cache-http-smoke smoke
+check: test e2e-test cache-http-smoke smoke
 
 # ---- Aplicação e testes construídos dentro do Docker.
 EM_CONTAINER := scripts/em-container
@@ -211,15 +203,16 @@ imagem:
 PERFIS ?= infra app
 PERFIS_VALIDOS := infra app obs
 PERFIS_INVALIDOS := $(filter-out $(PERFIS_VALIDOS),$(PERFIS))
-STACK_ARQUIVOS := docker-compose.yml$(if $(filter obs,$(PERFIS)),:docker-compose.obs.yml)
+OTLP_OBS := http://otel-lgtm:4318/v1/traces
+STACK_OTLP := $(if $(filter obs,$(PERFIS)),PADARIA_OTLP_URL=$(OTLP_OBS))
 STACK_PERFIS := $(foreach p,$(filter-out infra,$(PERFIS)),--profile $(p))
 
 stack:
 	$(if $(PERFIS_INVALIDOS),$(error perfis desconhecidos: $(PERFIS_INVALIDOS); use $(PERFIS_VALIDOS)))
 	$(if $(filter app,$(PERFIS)),$(MAKE) imagem)
-	COMPOSE_FILE=$(STACK_ARQUIVOS) docker compose up -d --wait
+	docker compose up -d --wait
 	$(MAKE) topics
-	$(if $(STACK_PERFIS),COMPOSE_FILE=$(STACK_ARQUIVOS) docker compose $(STACK_PERFIS) up -d --wait)
+	$(if $(STACK_PERFIS),$(STACK_OTLP) docker compose $(STACK_PERFIS) up -d --wait)
 	@$(if $(filter app,$(PERFIS)),echo "painel em http://127.0.0.1:$${WEB_PORTA:-8080}")
 	@$(if $(filter obs,$(PERFIS)),echo "Grafana em http://127.0.0.1:$${GRAFANA_PORTA:-3000}")
 
@@ -240,8 +233,8 @@ docker-smoke:
 	scripts/ci-docker.sh smoke
 
 obs-up:
-	COMPOSE_FILE=docker-compose.yml:docker-compose.obs.yml docker compose --profile obs up -d --wait otel-lgtm
-	COMPOSE_FILE=docker-compose.yml:docker-compose.obs.yml $(MAKE) docker-up
+	docker compose --profile obs up -d --wait otel-lgtm
+	PADARIA_OTLP_URL=$(OTLP_OBS) $(MAKE) docker-up
 
 obs-smoke:
 	scripts/ci-docker.sh obs

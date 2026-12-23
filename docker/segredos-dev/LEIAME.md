@@ -1,7 +1,7 @@
 # Segredos de desenvolvimento
 
 Valores **públicos** usados pelo Compose quando `PADARIA_SEGREDOS` não é
-definido: os mesmos padrões de `padaria.config` (`padaria` para o banco e
+definido: os mesmos padrões de `padaria.infra.config` (`padaria` para o banco e
 `padaria123` para o administrador inicial). Servem só para a stack local e o
 CI descartável.
 

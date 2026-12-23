@@ -1,15 +1,15 @@
 ;; padaria.main — ponto de entrada do binário web.
 (ns padaria.main
   (:require [clojure.string :as str]
-            [padaria.config :as config]
-            [padaria.log :as plog]
+            [padaria.infra.config :as config]
+            [padaria.observabilidade.log :as plog]
             [padaria.db.migracoes :as migracoes]
             [padaria.db.postgres :as pg]
-            [padaria.eventos :as eventos]
+            [padaria.infra.eventos :as eventos]
             [padaria.http.server :as server]
             [padaria.repository.usuarios :as usuarios]
-            [padaria.routes :as routes]
-            [padaria.trace :as trace]))
+            [padaria.http.routes :as routes]
+            [padaria.observabilidade.trace :as trace]))
 
 (defn- garantir-admin!
   "Cria o administrador inicial (ADMIN_EMAIL/ADMIN_SENHA) quando não há

@@ -436,22 +436,18 @@ make docker-down     # para a aplicação e mantém a infraestrutura
 
 ### Kafka 4.4 opcional
 
-O Compose complementar `docker-compose.kafka44.yml` seleciona o broker
-4.4.0 e grava os logs em `/var/lib/kafka/data`, num volume Docker externo.
-Use um volume vazio apenas para um ambiente novo. Mantenha o mesmo
-`COMPOSE_FILE` e `KAFKA_DADOS_VOLUME` para subir os serviços, criar os
-tópicos e rodar o smoke.
+O broker grava os logs em `/var/lib/kafka/data`, no volume `kafka-data` do
+Compose. `KAFKA_IMAGEM` troca a imagem; mantenha o mesmo valor (num `.env`)
+para subir os serviços, criar os tópicos e rodar o smoke. `make reset`
+apaga esse volume junto com o banco.
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:docker-compose.kafka44.yml
-export KAFKA_DADOS_VOLUME=padaria-kafka44-data
-docker volume create "$KAFKA_DADOS_VOLUME"
+export KAFKA_IMAGEM=apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
 make up
 ```
 
 Num ambiente existente, consulte o caminho efetivo com `kafka-log-dirs.sh`.
-O broker 3.9 deste projeto pode gravar em `/tmp/kafka-logs`, fora de um
-volume. Antes de recriá-lo, pare a publicação e o consumo, encerre o broker
+Antes de trocar a imagem, pare a publicação e o consumo, encerre o broker
 e copie o diretório completo, incluindo `meta.properties`, para um backup e
 para o volume de destino. Preserve o proprietário dos arquivos e passe
 `CLUSTER_ID` com o valor salvo em `meta.properties`. Confirme os tópicos,
@@ -489,13 +485,14 @@ rode `make frontend-dev` junto com `make run` e atualize o navegador após edita
 ## Testes
 
 ```bash
-make test           # testes Clojure compilados + testes do front (transporte JSON e valores)
-make cache-test     # Redis + PostgreSQL: TTL, updates, commits fora de ordem, rollback e locks
+make test           # unitários Clojure (test/unit) + testes do front (transporte JSON e valores)
+make e2e-test       # e2e com PostgreSQL e Redis reais (test/e2e): TTL, commits fora de ordem,
+                    # rollback, locks e seleção da venda; `target/e2e-test cache` roda uma suíte
 make cache-http-smoke # duas instâncias web: cache compartilhado e venda versus fechamento (Python 3)
 make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, promoções, CPF, lojas e
                     # terminais, estoque, encomendas, relatórios, /ready, /metrics,
                     # bloqueio de login, Kafka, worker, outbox, e-mail (Mailpit) e banco
-make check          # test + cache-test + cache-http-smoke + smoke
+make check          # test + e2e-test + cache-http-smoke + smoke
 make ci             # build e testes em containers com infraestrutura descartável
 make docker-smoke   # apenas o smoke nessa mesma stack isolada
 make docker-cache-http-smoke # cache e concorrência entre duas instâncias em containers
@@ -530,7 +527,7 @@ A imagem v0.0.4 já oferece keep-alive HTTP/1.1 por padrão. O
 socket e mede explicitamente `Connection: keep-alive` e `Connection: close`.
 
 Web, worker e tarefas escrevem em stdout uma linha JSON por evento
-(`padaria.log`), com `timestamp` UTC, `servico` e `evento`. O web registra
+(`padaria.observabilidade.log`), com `timestamp` UTC, `servico` e `evento`. O web registra
 cada resposta com `trace_id`, status, método, caminho sem query string e
 duração do handler. Se o cliente envia um `traceparent` W3C válido, o log
 reutiliza o ID do trace. Toda resposta HTTP processada pelo handler devolve o
@@ -889,12 +886,14 @@ src/padaria/
   worker.clj               binário worker: consumidor Kafka -> banco
   tarefas.clj              binário tarefas: outbox -> Kafka/SMTP, lembretes, rotinas diárias
   ifood_sim.clj            binário simulador: publica pedidos (ou um inválido)
-  config.clj               variáveis de ambiente
-  routes.clj               rotas com nível de acesso, sessão por cookie, /ready e /metrics
-  metricas.clj             contadores e histograma no formato de texto do Prometheus
-  documentos.clj           CPF e CNPJ (Caelum Stella), formatação e máscara
-  http/                    servidor nativo, roteador, requisição/cookies, respostas
-  controller/              produtos, usuarios, pedidos, caixa, encomendas, lojas, promocoes e gestao
+  http/                    servidor nativo, roteador, requisição/cookies, respostas, cache HTTP
+  http/routes.clj          rotas com nível de acesso, sessão por cookie, /ready e /metrics
+  controller/              HTTP: lê form e sessão, chama o service, escolhe view ou redirect
+                           (produtos, usuarios, pedidos, caixa, encomendas, lojas, promocoes, gestao)
+  services/                regras de negócio e transações (dados, outbox e auditoria juntos):
+                           caixa, vendas, produtos, encomendas, pedidos, lojas, promocoes,
+                           usuarios (login e senha), painel, relatorios e ifood (processamento
+                           dos pedidos, evento simulado e DLQ)
   model/                   regras puras: produto, usuario, pedido, venda (multimétodo de
                            pagamento), promocao, loja, encomenda (estados e avisos) e
                            relatorio (períodos, CSV)
@@ -903,18 +902,22 @@ src/padaria/
   view/                    HTML sem JavaScript, com componentes comuns
   db/postgres.clj          adaptador JDBC sobre pool HikariCP: linhas viram mapas, transações, SQLState
   db/migracoes.clj         Flyway: baseline sobre schema_migracoes e versão esperada
-  kafka.clj                produtor e consumidor (Properties, poll, commitSync)
-  eventos.clj              produtor preguiçoso compartilhado pelo processo
-  ifood.clj                tópicos, evento simulado, processamento e DLQ
-  json.clj                 Jackson: leitura streaming e escrita por JsonNode
-  seguranca.clj            PBKDF2, tokens, comparação em tempo constante
-  dinheiro.clj             contas com BigDecimal sobre strings decimais
-  pix.clj                  BR Code do PIX (EMV) e CRC16 em Clojure
-  qrcode.clj               QR Code com zxing, convertido em caminho SVG
-  email.clj                SMTP com Jakarta Mail
-  relatorios.clj           consultas do período e resumo do dia
-  cache.clj                cache Redis via Jedis, TTL, fallback e contadores
-  formato.clj              moeda pt-BR e datas no fuso de São Paulo
+  infra/                   integrações externas do processo:
+    config.clj             variáveis de ambiente
+    cache.clj              cache Redis via Jedis, TTL, fallback e contadores
+    kafka.clj              produtor e consumidor (Properties, poll, commitSync)
+    eventos.clj            produtor preguiçoso compartilhado pelo processo
+    email.clj              SMTP com Jakarta Mail
+  observabilidade/         log JSON (log.clj), trace W3C (trace.clj) e métricas no
+                           formato de texto do Prometheus (metricas.clj)
+  util/                    funções puras de apoio:
+    dinheiro.clj           contas com BigDecimal sobre strings decimais
+    formato.clj            moeda pt-BR e datas no fuso de São Paulo
+    json.clj               Jackson: leitura streaming e escrita por JsonNode
+    documentos.clj         CPF e CNPJ (Caelum Stella), formatação e máscara
+    seguranca.clj          PBKDF2, tokens, comparação em tempo constante
+    pix.clj                BR Code do PIX (EMV) e CRC16 em Clojure
+    qrcode.clj             QR Code com zxing, convertido em caminho SVG
 frontend/
   src/app.jsx              layout React, navegação e envio de formulários
   src/pages.jsx            login, produtos, usuários, pedidos e mapa de telas
@@ -926,7 +929,9 @@ frontend/
   src/api.js               transporte JSON com a sessão existente
   src/app.css              estilos responsivos compartilhados
   dist/                    JS e CSS gerados (fora do Git)
-test/padaria/              testes por área e verificador mínimo (sem clojure.test)
+test/unit/padaria/         unitários: <caminho>_test.clj testa o namespace de mesmo caminho em src/
+test/e2e/padaria/          e2e com PostgreSQL e Redis reais, na mesma estrutura de src/
+test/support/padaria/      verificador mínimo comum (sem clojure.test)
 interop/                   sondas dos limites da interop Java
 scripts/                   deps.sh, smoke.sh, interop-probes.sh, clojure-native-docker.sh
                            e em-container.sh (binário num container descartável)

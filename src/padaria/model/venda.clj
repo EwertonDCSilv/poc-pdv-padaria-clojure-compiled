@@ -1,6 +1,6 @@
 ;; padaria.model.venda — regras do PDV: itens, desconto, pagamento e
 ;; conferência do caixa. Funções puras sobre dados (valores em strings
-;; decimais, via padaria.dinheiro).
+;; decimais, via padaria.util.dinheiro).
 ;;
 ;; O preço vem sempre do catálogo do banco, nunca do formulário. As promoções
 ;; vigentes (padaria.model.promocao) descontam cada item antes do desconto
@@ -8,11 +8,11 @@
 ;; multimétodo por forma de pagamento: dinheiro confere o valor recebido e
 ;; calcula o troco; PIX fica PENDENTE até a confirmação; cartões são pagos na
 ;; maquininha e entram como PAGA. O CPF na nota é opcional e conferido pelo
-;; Caelum Stella (padaria.documentos).
+;; Caelum Stella (padaria.util.documentos).
 (ns padaria.model.venda
   (:require [clojure.string :as str]
-            [padaria.dinheiro :as d]
-            [padaria.documentos :as documentos]
+            [padaria.util.dinheiro :as d]
+            [padaria.util.documentos :as documentos]
             [padaria.model.promocao :as promocao]))
 
 (def formas

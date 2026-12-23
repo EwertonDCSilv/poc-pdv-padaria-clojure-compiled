@@ -5,13 +5,17 @@ set -euo pipefail
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$raiz"
 modo="${1:-todos}"
-export COMPOSE_FILE="$raiz/docker-compose.yml:$raiz/docker-compose.ci.yml"
+export COMPOSE_FILE="$raiz/docker-compose.yml"
+export COMPOSE_PROJECT_NAME="padaria-ci-$$"
+# Portas vazias: o Docker escolhe portas efêmeras em 127.0.0.1, sem conflitar
+# com a stack de desenvolvimento nem com outro CI em paralelo.
+export REDIS_PORTA= PG_PORTA= KAFKA_PORTA= SMTP_PORTA= MAILPIT_PORTA= GRAFANA_PORTA=
 perfis=(--profile ci)
 if [[ "$modo" == obs ]]; then
-  COMPOSE_FILE="$COMPOSE_FILE:$raiz/docker-compose.obs.yml:$raiz/docker-compose.obs-ci.yml"
+  export PADARIA_OTLP_URL=http://otel-lgtm:4318/v1/traces
+  export PADARIA_TEMPO_URL=http://otel-lgtm:3200
   perfis+=(--profile obs)
 fi
-export COMPOSE_PROJECT_NAME="padaria-ci-$$"
 
 limpar() {
   if [[ "$?" -ne 0 && "$modo" == obs ]]; then

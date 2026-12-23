@@ -1,12 +1,13 @@
-;; padaria.controller.usuarios — login/logout e administração de usuários.
+;; padaria.controller.usuarios — login/logout e administração de usuários
+;; (HTTP: cookie, IP do proxy e telas). As regras ficam em
+;; padaria.services.usuarios.
 (ns padaria.controller.usuarios
   (:require [clojure.string :as str]
             [padaria.controller.produtos :refer [id-param]]
-            [padaria.db.postgres :as pg]
             [padaria.http.response :as resp]
             [padaria.model.usuario :as usuario]
-            [padaria.repository.auditoria :as aud]
             [padaria.repository.usuarios :as repo]
+            [padaria.services.usuarios :as servico]
             [padaria.view.usuarios :as view]))
 
 (def cookie-sessao "padaria_sessao")
@@ -44,8 +45,6 @@
 (defn- bloqueado
   "POST /login com o e-mail ou o IP bloqueado: 429 sem conferir a senha."
   [req email proximo motivo]
-  (aud/registrar! (:db req) nil "sessao.bloqueada" nil nil
-                  (if (= motivo :ip) (str "ip " (ip-cliente req)) (str "e-mail " email)))
   (pagina-login req 429 {:email email :proximo proximo
                          :erro (str (if (= motivo :ip)
                                       "Muitas tentativas a partir deste endereço. Aguarde "
@@ -53,38 +52,22 @@
                                     repo/minutos-bloqueio " minutos e tente de novo.")}))
 
 (defn login
-  "POST /login — confere a senha (PBKDF2) e abre a sessão por cookie. Depois
-  de `repo/limite-falhas` senhas erradas para o mesmo e-mail, ou de
-  `repo/limite-falhas-ip` a partir do mesmo IP (com proxy confiável), recusa
-  com 429 por `repo/minutos-bloqueio` minutos, sem calcular o PBKDF2."
+  "POST /login — abre a sessão por cookie; 429 quando o e-mail ou o IP está
+  bloqueado (padaria.services.usuarios/entrar!), 401 com senha errada."
   [req]
   (let [{:keys [senha proximo]} (:form req)
         email (str/trim (str (get-in req [:form :email])))
-        db (:db req)
-        ip (ip-cliente req)]
+        r (servico/entrar! (:db req) email (str senha) (ip-cliente req))]
     (cond
-      (>= (repo/falhas-recentes-ip db ip) repo/limite-falhas-ip)
-      (bloqueado req email proximo :ip)
-
-      (>= (repo/falhas-recentes db email) repo/limite-falhas)
-      (bloqueado req email proximo :email)
-
-      :else
-      (if-let [u (repo/autenticar db email (str senha))]
-        (do (repo/limpar-falhas! db email)
-            (aud/registrar! db u "sessao.login" "usuario" (:id u) nil)
-            (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
-                             cookie-sessao (repo/abrir-sessao! db (:id u)) duracao-sessao))
-        (do (repo/registrar-falha! db email ip)
-            (aud/registrar! db nil "sessao.falha" nil nil (str "e-mail " email))
-            (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."}))))))
+      (:token r) (resp/com-cookie (resp/redirecionar (destino-seguro proximo))
+                                  cookie-sessao (:token r) duracao-sessao)
+      (:bloqueado r) (bloqueado req email proximo (:bloqueado r))
+      :else (pagina-login req 401 {:email email :proximo proximo :erro "E-mail ou senha inválidos."}))))
 
 (defn logout
   "POST /logout"
   [req]
-  (repo/fechar-sessao! (:db req) (get-in req [:cookies cookie-sessao]))
-  (when-let [u (:usuario req)]
-    (aud/registrar! (:db req) u "sessao.logout" "usuario" (:id u) nil))
+  (servico/sair! (:db req) (:usuario req) (get-in req [:cookies cookie-sessao]))
   (resp/apagar-cookie (resp/redirecionar "/login") cookie-sessao))
 
 (defn index
@@ -105,14 +88,9 @@
         form-erro (fn [erros campos]
                     (formulario req 422 {:campos (dissoc campos :senha) :erros erros}))]
     (if-let [u (:usuario r)]
-      (try
-        (let [id (repo/criar! (:db req) u)]
-          (aud/registrar! (:db req) (:usuario req) "usuario.criar" "usuario" id (str (:email u) " (" (:papel u) ")")))
-        (resp/redirecionar "/usuarios?msg=criado")
-        (catch Exception e
-          (if (pg/violacao-unicidade? e)
-            (form-erro {:email "Já existe um usuário com este e-mail."} (dissoc u :senha))
-            (throw e))))
+      (if (= :repetido (servico/criar! (:db req) (:usuario req) u))
+        (form-erro {:email "Já existe um usuário com este e-mail."} (dissoc u :senha))
+        (resp/redirecionar "/usuarios?msg=criado"))
       (form-erro (:erros r) (:campos r)))))
 
 (defn excluir
@@ -121,7 +99,5 @@
   (let [id (id-param req)]
     (cond
       (nil? id) (resp/redirecionar "/usuarios")
-      (= id (:id (:usuario req))) (resp/redirecionar "/usuarios?msg=proprio")
-      :else (do (repo/excluir! (:db req) id)
-                (aud/registrar! (:db req) (:usuario req) "usuario.excluir" "usuario" id nil)
-                (resp/redirecionar "/usuarios?msg=excluido")))))
+      (= :proprio (servico/excluir! (:db req) (:usuario req) id)) (resp/redirecionar "/usuarios?msg=proprio")
+      :else (resp/redirecionar "/usuarios?msg=excluido"))))

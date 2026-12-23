@@ -15,8 +15,7 @@ case "${1:-todos}" in
   todos)
     cat /app/testes-frontend.log
     /app/bin/unit-test
-    /app/bin/cache-test
-    /app/bin/venda-selection-test
+    /app/bin/e2e-test
     cache_http
     smoke
     bash /app/scripts/smoke-api.sh

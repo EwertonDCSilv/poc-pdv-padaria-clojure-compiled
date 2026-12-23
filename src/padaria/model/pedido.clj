@@ -1,7 +1,7 @@
 ;; padaria.model.pedido — pedidos do iFood: validação do evento, totais com
 ;; BigDecimal (via JVM) e máquina de estados do status.
 ;;
-;; O evento chega como dados Clojure (já convertidos de JSON por padaria.json):
+;; O evento chega como dados Clojure (já convertidos de JSON por padaria.util.json):
 ;; {:eventId :eventType "PLACED" :createdAt
 ;;  :order {:id :displayId :customer {:name} :delivery {:address}
 ;;          :items [{:externalCode :name :quantity :unitPrice}]

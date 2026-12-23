@@ -5,7 +5,7 @@
 ;; por `h`; células de `tabela` já chegam escapadas.
 (ns padaria.view.componentes
   (:require [clojure.string :as str]
-            [padaria.formato :as formato]
+            [padaria.util.formato :as formato]
             [padaria.view.layout :refer [h]]))
 
 (defn moeda [v] (h (formato/moeda (or v "0"))))

@@ -8,8 +8,8 @@
 ;; existe (31/02 é inválido).
 (ns padaria.model.encomenda
   (:require [clojure.string :as str]
-            [padaria.dinheiro :as d]
-            [padaria.formato :as formato])
+            [padaria.util.dinheiro :as d]
+            [padaria.util.formato :as formato])
   (:import (java.time LocalDate)))
 
 (def status-validos ["AGENDADA" "EM_PRODUCAO" "PRONTA" "ENTREGUE" "CANCELADA"])

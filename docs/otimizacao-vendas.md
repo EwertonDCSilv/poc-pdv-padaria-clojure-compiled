@@ -70,8 +70,10 @@ Metadados, preparação e demais consultas da venda ficam fora dessa conta. Esse
 - **84 rodadas e 65.584 vendas** com contagem exata de vendas, itens, movimentos,
   estoque, outbox e auditoria em cada rodada.
 
-O novo teste JDBC também está no `make check`, como `make venda-selection-test`.
-Ele usa uma tabela temporária e não altera produtos persistentes.
+O teste JDBC da seleção é a suíte `repository.produtos` dos testes e2e
+(`test/e2e/padaria/repository/produtos_test.clj`), que roda no `make check`
+como parte de `make e2e-test`. Ele usa tabelas temporárias e não altera
+produtos persistentes.
 
 Para repetir a comparação, preserve o binário anterior antes de compilar a mudança:
 
@@ -84,10 +86,10 @@ make build
 Para compilar somente o teste sem executá-lo no banco padrão:
 
 ```sh
-make "$PWD/target/venda-selection-test"
+make "$PWD/target/e2e-test"
 python3 scripts/benchmark-venda.py \
   --antes target/performance-sale/baseline/padaria --depois target/padaria \
-  --teste target/venda-selection-test --saida target/performance-sale/nova-comparacao
+  --teste target/e2e-test --saida target/performance-sale/nova-comparacao
 ```
 
 O roteiro cria seu próprio banco, executa as verificações e remove somente os

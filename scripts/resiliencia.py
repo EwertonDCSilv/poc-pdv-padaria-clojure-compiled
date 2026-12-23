@@ -33,7 +33,7 @@ def cmd(args, timeout=45, check=True):
 
 
 def csrf(cookie):
-    """Token anti-CSRF da sessão "padaria_sessao=<hex>" (padaria.seguranca/csrf)."""
+    """Token anti-CSRF da sessão "padaria_sessao=<hex>" (padaria.util.seguranca/csrf)."""
     return hashlib.sha256(b"csrf:" + bytes.fromhex(cookie.split("=", 1)[1])).hexdigest()
 
 

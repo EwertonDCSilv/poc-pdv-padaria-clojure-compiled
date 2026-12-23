@@ -1,14 +1,14 @@
 ;; padaria.controller.produtos — ações HTTP do CRUD de produtos (Controller).
 ;;
 ;; Cada ação recebe a requisição enriquecida ({:db :usuario :params :query
-;; :form ...}), usa o model/repositório e escolhe a view ou o redirecionamento.
+;; :form ...}), valida com o model, chama padaria.services.produtos para
+;; gravar e escolhe a view ou o redirecionamento.
 (ns padaria.controller.produtos
-  (:require [padaria.db.postgres :as pg]
-            [padaria.http.response :as resp]
+  (:require [padaria.http.response :as resp]
             [padaria.model.produto :as produto]
-            [padaria.repository.auditoria :as aud]
             [padaria.repository.estoque :as estoque]
             [padaria.repository.produtos :as repo]
+            [padaria.services.produtos :as servico]
             [padaria.view.produtos :as view]))
 
 (defn id-param
@@ -22,6 +22,9 @@
   "Loja em que a sessão trabalha: a do terminal escolhido, ou a Matriz."
   [req]
   (get-in req [:usuario :loja_atual_id]))
+
+(defn- loja [req]
+  {:id (loja-atual req) :nome (get-in req [:usuario :loja_atual])})
 
 (defn- com-produto
   "Chama (f produto) com o produto do :id da rota (estoque da loja da
@@ -70,21 +73,11 @@
    (fn [p]
      (let [r (produto/validar-movimento (:form req))
            de-novo #(pagina-produto req 422 p {:erro % :campos (:form req)})]
-       (if-let [{:keys [tipo quantidade motivo]} (:movimento r)]
-         (try
-           (pg/transacao (:db req)
-                         (fn [tx]
-                           (let [saldo (estoque/movimentar! tx {:produto-id (:id p) :loja-id (loja-atual req)
-                                                                :quantidade quantidade :tipo tipo
-                                                                :motivo motivo :usuario-id (:id (:usuario req))})]
-                             (aud/registrar! tx (:usuario req) (str "estoque." tipo) "produto" (:id p)
-                                             (str (:nome p) " · " (get-in req [:usuario :loja_atual]) ": " quantidade
-                                                  " (saldo " saldo ") — " motivo)))))
-           (resp/redirecionar (str "/produtos/" (:id p) "?msg=movimentado"))
-           (catch Exception e
-             (if (= :estoque-insuficiente (:kind (ex-data e)))
-               (de-novo (str "Não há estoque suficiente: restam " (:saldo (ex-data e)) " unidades."))
-               (throw e))))
+       (if-let [m (:movimento r)]
+         (let [res (servico/lancar! (:db req) (:usuario req) (loja req) p m)]
+           (if (contains? res :sem-estoque)
+             (de-novo (str "Não há estoque suficiente: restam " (:sem-estoque res) " unidades."))
+             (resp/redirecionar (str "/produtos/" (:id p) "?msg=movimentado"))))
          (de-novo (:erro r)))))))
 
 (defn novo
@@ -97,12 +90,8 @@
   [req]
   (let [r (produto/validar (:form req))]
     (if-let [p (:produto r)]
-      (do (pg/transacao (:db req)
-                        (fn [tx]
-                          (let [id (repo/criar! tx (loja-atual req) p (:id (:usuario req)))]
-                            (aud/registrar! tx (:usuario req) "produto.criar" "produto" id
-                                            (str (:nome p) " por " (:preco p) ", estoque " (:estoque p))))))
-        (resp/redirecionar "/produtos?msg=criado"))
+      (do (servico/criar! (:db req) (:usuario req) (loja req) p)
+          (resp/redirecionar "/produtos?msg=criado"))
       (formulario req 422 r))))
 
 (defn editar
@@ -119,12 +108,7 @@
   (com-produto req (fn [p]
                      (let [r (produto/validar (:form req))]
                        (if-let [alterado (:produto r)]
-                         (do (pg/transacao (:db req)
-                                           (fn [tx]
-                                             (repo/atualizar! tx (loja-atual req) (:id p) alterado (:id (:usuario req)))
-                                             (aud/registrar! tx (:usuario req) "produto.atualizar" "produto" (:id p)
-                                             (str (:nome alterado) " por " (:preco alterado)
-                                                  ", estoque " (:estoque p) " -> " (:estoque alterado)))))
+                         (do (servico/atualizar! (:db req) (:usuario req) (loja req) p alterado)
                              (resp/redirecionar "/produtos?msg=atualizado"))
                          (formulario req 422 (assoc r :id (:id p))))))))
 
@@ -132,8 +116,5 @@
   "POST /produtos/:id/excluir (admin)"
   [req]
   (com-produto req (fn [p]
-                     (pg/transacao (:db req)
-                                   (fn [tx]
-                                     (repo/excluir! tx (:id p))
-                                     (aud/registrar! tx (:usuario req) "produto.excluir" "produto" (:id p) (:nome p))))
+                     (servico/excluir! (:db req) (:usuario req) p)
                      (resp/redirecionar "/produtos?msg=excluido"))))

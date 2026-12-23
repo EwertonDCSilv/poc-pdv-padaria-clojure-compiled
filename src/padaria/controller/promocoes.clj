@@ -2,12 +2,12 @@
 ;; sozinho (leve X pague Y e desconto por horário). Só administradores.
 (ns padaria.controller.promocoes
   (:require [padaria.controller.produtos :refer [id-param loja-atual]]
-            [padaria.formato :as formato]
+            [padaria.util.formato :as formato]
             [padaria.http.response :as resp]
             [padaria.model.promocao :as promocao]
-            [padaria.repository.auditoria :as aud]
             [padaria.repository.produtos :as produtos]
             [padaria.repository.promocoes :as repo]
+            [padaria.services.promocoes :as servico]
             [padaria.view.promocoes :as view]))
 
 (def mensagens
@@ -42,19 +42,15 @@
   [req]
   (let [r (promocao/validar (:form req))]
     (if-let [p (:promocao r)]
-      (let [id (repo/criar! (:db req) (:id (:usuario req)) p)]
-        (aud/registrar! (:db req) (:usuario req) "promocao.criar" "promocao" id
-                        (str (:nome p) " — " (promocao/descrever p)))
-        (resp/redirecionar "/promocoes?msg=criada"))
+      (do (servico/criar! (:db req) (:usuario req) p)
+          (resp/redirecionar "/promocoes?msg=criada"))
       (pagina req 422 {:campos (:form req) :erros (:erros r)}))))
 
 (defn alternar
   "POST /promocoes/:id/alternar (admin) — ativa ou desativa."
   [req]
   (let [id (id-param req)
-        ativa (when id (repo/alternar! (:db req) id))]
+        ativa (when id (servico/alternar! (:db req) (:usuario req) id))]
     (if (nil? ativa)
       (resp/redirecionar "/promocoes")
-      (do (aud/registrar! (:db req) (:usuario req) (if ativa "promocao.ativar" "promocao.desativar")
-                          "promocao" id nil)
-          (resp/redirecionar (str "/promocoes?msg=" (if ativa "ativada" "desativada")))))))
+      (resp/redirecionar (str "/promocoes?msg=" (if ativa "ativada" "desativada"))))))

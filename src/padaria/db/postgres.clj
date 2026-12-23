@@ -16,8 +16,8 @@
 ;; `transacao` e `com-sessao` fixam uma conexão durante `f`. O pool cria
 ;; threads Java próprias, mas só a thread principal usa a ponte.
 (ns padaria.db.postgres
-  (:require [padaria.cache :as cache]
-            [padaria.trace :as trace])
+  (:require [padaria.infra.cache :as cache]
+            [padaria.observabilidade.trace :as trace])
   (:import (com.zaxxer.hikari HikariConfig HikariDataSource)
            (java.sql SQLException)))
 

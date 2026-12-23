@@ -1,10 +1,10 @@
 ;; padaria.view.produtos — páginas do CRUD de produtos (camada View).
 ;;
 ;; Funções de dados -> string HTML. Preços são formatados com NumberFormat
-;; pt-BR (padaria.formato, via JVM).
+;; pt-BR (padaria.util.formato, via JVM).
 (ns padaria.view.produtos
   (:require [clojure.string :as str]
-            [padaria.formato :as formato]
+            [padaria.util.formato :as formato]
             [padaria.model.produto :as produto]
             [padaria.view.layout :refer [h pagina flash]]))
 

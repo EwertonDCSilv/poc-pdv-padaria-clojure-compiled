@@ -2,7 +2,7 @@
 (ns padaria.view.caixa
   (:require [clojure.string :as str]
             [padaria.model.venda :as venda]
-            [padaria.qrcode :as qrcode]
+            [padaria.util.qrcode :as qrcode]
             [padaria.view.componentes :as c]
             [padaria.view.layout :refer [h pagina]]))
 

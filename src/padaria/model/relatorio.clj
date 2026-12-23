@@ -3,8 +3,8 @@
 ;; para o React, a view HTML, o CSV e o e-mail.
 (ns padaria.model.relatorio
   (:require [clojure.string :as str]
-            [padaria.dinheiro :as d]
-            [padaria.formato :as formato]
+            [padaria.util.dinheiro :as d]
+            [padaria.util.formato :as formato]
             [padaria.model.encomenda :as encomenda]
             [padaria.model.venda :as venda]))
 

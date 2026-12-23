@@ -91,7 +91,7 @@ o tipo do objeto.
 | Caso | Estado na imagem atual | Uso no projeto |
 |---|---|---|
 | Mapa, vetor ou função nativa como argumento Java | **DONE** para a passagem silenciosa de `null`. A ponte rejeita o valor antes de chamar Java e informa `:index` e `:native-type` em `:jvm-unsupported-value`. O argumento explícito `nil` passa como `null` | `Properties`, `List/of` e árvore de `JsonNode` |
-| `byte[]` nos dois sentidos | **DONE** — `String.getBytes`, `MessageDigest.digest`, `Arrays.toString` e cópia de volta de `SecureRandom.nextBytes` verificados | `padaria.seguranca` usa `byte-array`; o cache mantém o `ByteBuffer` na JVM durante o hash |
+| `byte[]` nos dois sentidos | **DONE** — `String.getBytes`, `MessageDigest.digest`, `Arrays.toString` e cópia de volta de `SecureRandom.nextBytes` verificados | `padaria.util.seguranca` usa `byte-array`; o cache mantém o `ByteBuffer` na JVM durante o hash |
 | Arrays Java de outros tipos | **DONE** — `alength` de `char[]`, `vec` de `char[]` e `int[]`, e `count` do `int[]` de `executeBatch` verificados. `into-array`, `to-array`, `make-array`, `aget` e `aset` funcionam com a ponte | A aplicação continua executando instruções JDBC individualmente |
 | Base64 via `Base64/getEncoder` em receptor do registro nativo | A codificação com `.encodeToString` falha com `:jvm-unsupported-value` no receptor ([#739](https://github.com/EwertonDCSilv/clojure-compiler/issues/739)). A decodificação com `Base64/getDecoder` passou | `HexFormat` para transportar bytes como texto hexadecimal |
 | `count` de `ArrayList` e `get` de `HashMap` | **DONE** — devolvem o tamanho e o valor do objeto | Disponíveis diretamente pelo core |
@@ -99,7 +99,7 @@ o tipo do objeto.
 | Igualdade e busca por handles equivalentes | **DONE** — listas Java de mesmo conteúdo comparam como iguais e uma lista equivalente recupera o valor de uma chave de mapa nativo | As contas monetárias continuam em `BigDecimal` |
 | Sobrecargas ambíguas | **DONE** para a escolha dependente da ordem dos métodos. `(.print writer nil)` lança `:jvm-ambiguous-member` antes da chamada Java | Usar um argumento com tipo que identifique a sobrecarga |
 | Keywords nativas como argumento Java | **DONE** — `:a/b` chega como a string `"a/b"` | Suporte verificado com `ArrayList.add` |
-| `with-open` em recursos Java | **DONE** — a sonda confirmou o fechamento de um `PrintWriter` | `padaria.json/ler` usa `with-open` |
+| `with-open` em recursos Java | **DONE** — a sonda confirmou o fechamento de um `PrintWriter` | `padaria.util.json/ler` usa `with-open` |
 | `class` e `type` de handle | Devolvem `"java.lang.Object"` | `(.getName (.getClass x))` |
 | Varargs Java | **DONE** para o array explícito, como `(Paths/get "a" (into-array String ["b" "c"]))`. `List/of` com 12 argumentos soltos continua falhando | `ArrayList` para a lista montada a partir de mais argumentos |
 | Iterador de classe não pública | **DONE** — `hasNext` e `next` funcionam no iterador de `ObjectNode.fieldNames()` | A leitura JSON em streaming preserva a precisão decimal |
@@ -166,12 +166,12 @@ Funcionou sem contorno:
   `instance?` com superclasse ou interface (`Number`, `java.util.List`,
   `Exception`) já dava `false` nas duas versões. Na mesma revisão, `class`
   de handle passou a funcionar e `(= BigDecimal (class x))` dá `true`, mas
-  `type` devolve `java.lang.Object`. Contorno em `padaria.json/no`, que
+  `type` devolve `java.lang.Object`. Contorno em `padaria.util.json/no`, que
   compara a classe. Sonda: `target/sonda-bigdec/s3.clj`.
 - A escolha de construtor compara o tipo exato do argumento:
   `(RecordHeader. "k" (.encode StandardCharsets/UTF_8 s))` dá `No matching
   ctor` porque `encode` devolve `HeapByteBuffer`, subclasse do `ByteBuffer`
-  declarado. Contorno em `padaria.kafka`: `Headers.add(String, byte[])` com o
+  declarado. Contorno em `padaria.infra.kafka`: `Headers.add(String, byte[])` com o
   `byte[]` criado no lado Java por `org.apache.kafka.common.utils.Utils/utf8`,
   que também decodifica o header na leitura. `(String. bytes charset)` com um
   `byte[]` da JVM falha, porque `String` é do registro nativo (seção 5).
@@ -211,7 +211,7 @@ Contornos usados:
 
 - `clojure.string/join` no lugar de `String/join`;
 - `Instant/now` no lugar de `System/currentTimeMillis` e de `System/nanoTime`
-  (a latência de `/metrics` vem de `padaria.metricas/agora-us`, em
+  (a latência de `/metrics` vem de `padaria.observabilidade.metricas/agora-us`, em
   microssegundos);
 - `ThreadLocalRandom` para sorteios;
 - `(throw (ex-info …))` não capturado no lugar de `System/exit`, o que dá
@@ -229,15 +229,15 @@ Issues: [#605](https://github.com/EwertonDCSilv/clojure-compiler/issues/605) (me
 | `shuffle` | Não existe (E0101) | Fisher-Yates com `ThreadLocalRandom` (`padaria.ifood/embaralhar`) |
 | `(apply println …)` | E0100: `primitiva variádica println como valor ainda não é compilável` | `(println (str/join " " partes))` |
 | `format "%.2f"` | **DONE** — precisão funciona com `%f` e `%e`; `(format "%.2f" 2.675)` devolve `"2.68"` | Valores monetários continuam em `BigDecimal` e `NumberFormat` |
-| `clojure.test` | Não suportado | Verificador mínimo em `test/padaria/teste.clj` |
-| Operações de bits (`bit-and`, `bit-xor`, `bit-shift-left`) | Não existem (E0101). Issue [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) | XOR aritmético com `quot`/`mod` (`padaria.pix/xor`) |
+| `clojure.test` | Não suportado | Verificador mínimo em `test/support/padaria/teste.clj` |
+| Operações de bits (`bit-and`, `bit-xor`, `bit-shift-left`) | Não existem (E0101). Issue [#526](https://github.com/EwertonDCSilv/clojure-compiler/issues/526) | XOR aritmético com `quot`/`mod` (`padaria.util.pix/xor`) |
 | `rem` | Não existe (E0101). Issue [#525](https://github.com/EwertonDCSilv/clojure-compiler/issues/525) | `mod` e `quot`, com operandos não negativos |
-| Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. **DONE** desde a imagem `sha-eb27a75` (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)): `0x1021`, octal `017` e `\u00e9` são lidos como na JVM | Nenhum: `padaria.pix` usa `0x1021` e `0xFFFF` |
+| Literal hexadecimal (`0x8000`) | E0022 `número inválido` no master `f699f62`. **DONE** desde a imagem `sha-eb27a75` (issue [#17](https://github.com/EwertonDCSilv/clojure-compiler/issues/17)): `0x1021`, octal `017` e `\u00e9` são lidos como na JVM | Nenhum: `padaria.util.pix` usa `0x1021` e `0xFFFF` |
 | Comparação com três argumentos | **DONE** — `(<= 0 1 2)` compilou e devolveu `true` | O código de promoções ainda usa duas comparações com `and` |
 | Transdutores | `transduce` e `sequence` não existem (E0101). `(into [] (map inc) xs)` dá E0103 `aridade errada ao chamar into: recebeu 3`. Issue [#553](https://github.com/EwertonDCSilv/clojure-compiler/issues/553) | `(into #{} (map f xs))`, `mapv` e `reduce` |
 | `parse-long`, `parse-double` | Não existem (E0101). Issue [#401](https://github.com/EwertonDCSilv/clojure-compiler/issues/401) | `Long/parseLong` dentro de `try` |
 | `frequencies`, `update-vals`, `update-keys`, `not-empty`, `partition-all`, `iterate`, `cycle`, `keep-indexed`, `max-key`, `tree-seq`, `trampoline`, `run!`, `rand-nth`, `random-uuid`, `abs` | Não existem (E0101). Issues [#547](https://github.com/EwertonDCSilv/clojure-compiler/issues/547) e [#554](https://github.com/EwertonDCSilv/clojure-compiler/issues/554) | `reduce`, `group-by`, `loop`/`recur`, `doseq` e `(when (seq x) x)` |
-| `str/upper-case`, `str/lower-case` e `.toUpperCase` | Só convertem ASCII: `"pão de queijo"` vira `"PãO DE QUEIJO"`. Issue [#558](https://github.com/EwertonDCSilv/clojure-compiler/issues/558) | O payload do PIX remove os acentos antes de converter (`padaria.pix/ascii`) |
+| `str/upper-case`, `str/lower-case` e `.toUpperCase` | Só convertem ASCII: `"pão de queijo"` vira `"PãO DE QUEIJO"`. Issue [#558](https://github.com/EwertonDCSilv/clojure-compiler/issues/558) | O payload do PIX remove os acentos antes de converter (`padaria.util.pix/ascii`) |
 
 Funcionaram sem contorno: `group-by`, `reduce-kv`, `juxt`, `cond->`, `keep`,
 `merge-with`, `zipmap`, `partition-by`, `sort-by`, `distinct`, `mapcat`,

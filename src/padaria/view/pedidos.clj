@@ -1,7 +1,7 @@
 ;; padaria.view.pedidos — painel dos pedidos recebidos do iFood.
 (ns padaria.view.pedidos
   (:require [clojure.string :as str]
-            [padaria.formato :as formato]
+            [padaria.util.formato :as formato]
             [padaria.model.pedido :as pedido]
             [padaria.view.layout :refer [h pagina flash]]))
 

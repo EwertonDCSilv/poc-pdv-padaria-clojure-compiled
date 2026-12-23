@@ -110,14 +110,15 @@ atomicidade com estoque e itens.
 ```sh
 make up
 make test
-make cache-test
+make e2e-test
 make cache-http-smoke
 make smoke
 make docker-smoke
 make docker-cache-http-smoke
 ```
 
-`cache-test` exige PostgreSQL e Redis reais: verifica round-trip JSON,
+`e2e-test` (suítes `cache`, `http.cache`, `db.postgres` e `repository.caixa`
+em `test/e2e/`) exige PostgreSQL e Redis reais: verifica round-trip JSON,
 compartilhamento entre clientes, TTL, cache de nil, fallback, escrita em
 outra conexão, rollback de transação interna, commits fora de ordem e
 contenção de lock com `lock_timeout` de 100 ms. O teste cria tabela, terminal

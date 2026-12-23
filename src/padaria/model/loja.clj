@@ -2,7 +2,7 @@
 ;; físicos). Funções puras; o CNPJ é conferido pelo Caelum Stella.
 (ns padaria.model.loja
   (:require [clojure.string :as str]
-            [padaria.documentos :as documentos]))
+            [padaria.util.documentos :as documentos]))
 
 (defn- texto [v] (str/trim (str v)))
 

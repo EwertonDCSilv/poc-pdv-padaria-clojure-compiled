@@ -10,13 +10,13 @@
 ;; RECEBIDO em padaria.pedidos.status.
 ;; WORKER_MAX_CICLOS=n encerra após n polls de 1 s (útil em testes).
 (ns padaria.worker
-  (:require [padaria.config :as config]
+  (:require [padaria.infra.config :as config]
             [padaria.db.postgres :as pg]
-            [padaria.eventos :as eventos]
-            [padaria.ifood :as ifood]
-            [padaria.kafka :as kafka]
-            [padaria.log :as plog]
-            [padaria.trace :as trace]))
+            [padaria.infra.eventos :as eventos]
+            [padaria.services.ifood :as ifood]
+            [padaria.infra.kafka :as kafka]
+            [padaria.observabilidade.log :as plog]
+            [padaria.observabilidade.trace :as trace]))
 
 (defn- log
   ([evento] (log evento {}))

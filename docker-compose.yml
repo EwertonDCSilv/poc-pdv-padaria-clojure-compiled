@@ -1,6 +1,14 @@
-# Aplicação em containers (perfil "app", `make docker-up`): web, worker e
-# tarefas rodam a imagem compilada por docker/app.Dockerfile.
-# Sem o perfil, `docker compose up` sobe só a infraestrutura.
+# Um único Compose para dev, CI e observabilidade.
+#
+# - Sem perfil, `docker compose up` sobe só a infraestrutura.
+# - Perfil "app" (`make docker-up`): web, frontend, worker e tarefas, com a
+#   imagem compilada por docker/app.Dockerfile.
+# - Perfil "obs" (`make obs-up`): Grafana LGTM; ligue o OTLP com
+#   PADARIA_OTLP_URL=http://otel-lgtm:4318/v1/traces.
+# - Perfil "ci" (scripts/ci-docker.sh): imagem de testes num projeto
+#   descartável; as variáveis *_PORTA vazias publicam portas efêmeras e o
+#   nome dos containers segue COMPOSE_PROJECT_NAME.
+# - KAFKA_IMAGEM troca o broker (ex.: Kafka 4.4, ver README).
 x-build-app: &build-app
   context: .
   dockerfile: docker/app.Dockerfile
@@ -56,6 +64,8 @@ services:
     environment:
       <<: *app-env
       MAILPIT_API: http://mailpit:8025/api/v1
+      PADARIA_OTLP_URL: "${PADARIA_OTLP_URL:-}"
+      PADARIA_TEMPO_URL: "${PADARIA_TEMPO_URL:-}"
     depends_on: *app-deps
 
   interop-fase0:
@@ -73,7 +83,7 @@ services:
   redis:
     image: redis:7.4-alpine
     ports:
-      - "127.0.0.1:6380:6379"
+      - "127.0.0.1:${REDIS_PORTA-6380}:6379"
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -83,14 +93,14 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: randon-cljn-postgres
+    container_name: ${COMPOSE_PROJECT_NAME:-randon-cljn}-postgres
     environment:
       POSTGRES_DB: padaria
       POSTGRES_USER: padaria
       POSTGRES_PASSWORD_FILE: /run/secrets/db_senha
     secrets: [db_senha]
     ports:
-      - "127.0.0.1:5544:5432"
+      - "127.0.0.1:${PG_PORTA-5544}:5432"
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - padaria-data:/var/lib/postgresql/data
@@ -101,17 +111,22 @@ services:
       retries: 30
 
   # Kafka em modo KRaft (sem ZooKeeper), nó único. Dentro da rede do compose o
-  # broker é kafka:9092; do host, 127.0.0.1:9094.
+  # broker é kafka:9092; do host, 127.0.0.1:9094. Os logs ficam no volume
+  # kafka-data; CLUSTER_ID vem do ambiente só ao migrar um broker existente.
   kafka:
-    image: apache/kafka:3.9.0
-    container_name: randon-cljn-kafka
+    image: ${KAFKA_IMAGEM:-apache/kafka:3.9.0}
+    container_name: ${COMPOSE_PROJECT_NAME:-randon-cljn}-kafka
     ports:
-      - "127.0.0.1:9094:9094"
+      - "127.0.0.1:${KAFKA_PORTA-9094}:9094"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
     environment:
+      CLUSTER_ID:
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:${KAFKA_PORTA:-9094}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
@@ -131,10 +146,10 @@ services:
   # (Jakarta Mail) e mostra a caixa de entrada em http://127.0.0.1:8025.
   mailpit:
     image: axllent/mailpit:v1.21
-    container_name: randon-cljn-mailpit
+    container_name: ${COMPOSE_PROJECT_NAME:-randon-cljn}-mailpit
     ports:
-      - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${SMTP_PORTA-1025}:1025"
+      - "127.0.0.1:${MAILPIT_PORTA-8025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 3s
@@ -197,6 +212,21 @@ services:
       web:
         condition: service_healthy
 
+  # Grafana LGTM (Collector OTLP, Tempo, Loki, Prometheus), com dados em volume.
+  otel-lgtm:
+    image: grafana/otel-lgtm@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
+    profiles: [obs]
+    ports:
+      - "127.0.0.1:${GRAFANA_PORTA-3000}:3000"
+    volumes:
+      - observabilidade-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health >/dev/null && curl -fsS http://127.0.0.1:3200/ready >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
 # Senhas por Docker secrets. Sem PADARIA_SEGREDOS, valem os valores públicos
 # de desenvolvimento em docker/segredos-dev (ver o LEIAME de lá).
 secrets:
@@ -207,3 +237,5 @@ secrets:
 
 volumes:
   padaria-data:
+  kafka-data:
+  observabilidade-data:

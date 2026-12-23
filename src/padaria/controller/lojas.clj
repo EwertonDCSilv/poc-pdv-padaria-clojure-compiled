@@ -2,12 +2,11 @@
 ;; físicos) de cada loja. Só administradores.
 (ns padaria.controller.lojas
   (:require [padaria.controller.produtos :refer [id-param]]
-            [padaria.db.postgres :as pg]
-            [padaria.documentos :as documentos]
+            [padaria.util.documentos :as documentos]
             [padaria.http.response :as resp]
             [padaria.model.loja :as loja]
-            [padaria.repository.auditoria :as aud]
             [padaria.repository.lojas :as repo]
+            [padaria.services.lojas :as servico]
             [padaria.view.lojas :as view]))
 
 (def mensagens
@@ -42,14 +41,9 @@
   [req]
   (let [r (loja/validar-loja (:form req))]
     (if-let [l (:loja r)]
-      (try
-        (let [id (repo/criar! (:db req) l)]
-          (aud/registrar! (:db req) (:usuario req) "loja.criar" "loja" id (str (:nome l) " · " (:regiao l)))
-          (resp/redirecionar "/lojas?msg=loja"))
-        (catch Exception e
-          (if (pg/violacao-unicidade? e)
-            (pagina req 422 {:campos (:form req) :erros {:nome "Já existe uma loja com este nome ou CNPJ."}})
-            (throw e))))
+      (if (= :repetida (servico/criar! (:db req) (:usuario req) l))
+        (pagina req 422 {:campos (:form req) :erros {:nome "Já existe uma loja com este nome ou CNPJ."}})
+        (resp/redirecionar "/lojas?msg=loja"))
       (pagina req 422 {:campos (:form req) :erros (:erros r)}))))
 
 (defn criar-terminal
@@ -60,23 +54,15 @@
     (cond
       (nil? l) (resp/redirecionar "/lojas")
       (:erros r) (resp/redirecionar "/lojas?msg=terminal-invalido")
-      :else
-      (try
-        (let [id (repo/criar-terminal! (:db req) (:id l) (get-in r [:terminal :nome]))]
-          (aud/registrar! (:db req) (:usuario req) "terminal.criar" "terminal" id
-                          (str (:nome l) " · " (get-in r [:terminal :nome])))
-          (resp/redirecionar "/lojas?msg=terminal"))
-        (catch Exception e
-          (if (pg/violacao-unicidade? e)
-            (resp/redirecionar "/lojas?msg=terminal-repetido")
-            (throw e)))))))
+      (= :repetido (servico/criar-terminal! (:db req) (:usuario req) l (get-in r [:terminal :nome])))
+      (resp/redirecionar "/lojas?msg=terminal-repetido")
+      :else (resp/redirecionar "/lojas?msg=terminal"))))
 
 (defn desativar-terminal
   "POST /terminais/:id/desativar — recusa enquanto houver caixa aberto."
   [req]
   (if-let [id (id-param req)]
-    (if (repo/desativar-terminal! (:db req) id)
-      (do (aud/registrar! (:db req) (:usuario req) "terminal.desativar" "terminal" id nil)
-          (resp/redirecionar "/lojas?msg=desativado"))
+    (if (servico/desativar-terminal! (:db req) (:usuario req) id)
+      (resp/redirecionar "/lojas?msg=desativado")
       (resp/redirecionar "/lojas?msg=com-caixa"))
     (resp/redirecionar "/lojas")))

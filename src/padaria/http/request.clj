@@ -5,7 +5,7 @@
 ;; formulários application/x-www-form-urlencoded. Funções puras.
 (ns padaria.http.request
   (:require [clojure.string :as str]
-            [padaria.json :as json])
+            [padaria.util.json :as json])
   (:import (java.net URLDecoder)))
 
 (defn- decodificar

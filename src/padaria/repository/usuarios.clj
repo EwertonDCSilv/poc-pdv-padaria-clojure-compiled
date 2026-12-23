@@ -1,7 +1,7 @@
 ;; padaria.repository.usuarios — persistência de usuários e sessões.
 (ns padaria.repository.usuarios
   (:require [padaria.db.postgres :as pg]
-            [padaria.seguranca :as seg]))
+            [padaria.util.seguranca :as seg]))
 
 (def ^:private horas-sessao 8)
 

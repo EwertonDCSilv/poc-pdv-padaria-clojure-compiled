@@ -1,6 +1,6 @@
 ;; padaria.model.promocao — promoções do PDV: validação do cadastro e cálculo
 ;; do desconto de cada item da venda. Funções puras sobre dados; valores
-;; monetários em strings decimais (padaria.dinheiro).
+;; monetários em strings decimais (padaria.util.dinheiro).
 ;;
 ;; Tipos:
 ;;   leve_pague  "leve 3, pague 2" num produto: a cada `leve` unidades,
@@ -12,7 +12,7 @@
 ;; item recebe só a promoção de maior desconto; promoções não se acumulam.
 (ns padaria.model.promocao
   (:require [clojure.string :as str]
-            [padaria.dinheiro :as d]))
+            [padaria.util.dinheiro :as d]))
 
 (def tipos
   "Tipos de promoção, na ordem exibida: [valor rótulo]."

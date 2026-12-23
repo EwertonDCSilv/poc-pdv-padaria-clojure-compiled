@@ -9,7 +9,8 @@ for alvo in "$@"; do
   binario="${alvo##*=}"
   argumentos=(--source-path src)
   case "$fonte" in
-    test/*) argumentos+=(--source-path test) ;;
+    test/unit/*) argumentos+=(--source-path test/unit --source-path test/support) ;;
+    test/e2e/*) argumentos+=(--source-path test/e2e --source-path test/support) ;;
     interop/*) argumentos=(--source-path interop) ;;
   esac
   clojure-native build "$fonte" -o "/app/bin/$binario" "${argumentos[@]}" \

@@ -8,9 +8,9 @@
 (ns padaria.http.server
   (:require [padaria.http.request :as request]
             [padaria.http.response :as resp]
-            [padaria.log :as plog]
-            [padaria.metricas :as metricas]
-            [padaria.trace :as trace]))
+            [padaria.observabilidade.log :as plog]
+            [padaria.observabilidade.metricas :as metricas]
+            [padaria.observabilidade.trace :as trace]))
 
 (defn- log
   [evento campos]

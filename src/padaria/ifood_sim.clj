@@ -6,10 +6,10 @@
 ;;   --invalido  publica também uma mensagem malformada (vai para a DLQ)
 ;; Os itens são sorteados dos produtos cadastrados (externalCode = id).
 (ns padaria.ifood-sim
-  (:require [padaria.config :as config]
+  (:require [padaria.infra.config :as config]
             [padaria.db.postgres :as pg]
-            [padaria.eventos :as eventos]
-            [padaria.ifood :as ifood]
+            [padaria.infra.eventos :as eventos]
+            [padaria.services.ifood :as ifood]
             [padaria.repository.lojas :as lojas]
             [padaria.repository.produtos :as produtos]))
 

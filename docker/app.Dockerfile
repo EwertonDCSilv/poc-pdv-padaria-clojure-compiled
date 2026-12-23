@@ -40,8 +40,7 @@ RUN --network=none bash /compilar-app.sh \
 FROM compilacao AS testes-nativos
 COPY test/ test/
 RUN --network=none bash /compilar-app.sh \
-    test/padaria/unit_test.clj=unit-test test/padaria/cache_integration.clj=cache-test \
-    test/padaria/venda_selection_integration.clj=venda-selection-test
+    test/unit/padaria/unit_test.clj=unit-test test/e2e/padaria/e2e_test.clj=e2e-test
 
 FROM ${JRE_IMAGEM} AS runtime
 # socat publica a porta do web, cujo listener fica no loopback.
