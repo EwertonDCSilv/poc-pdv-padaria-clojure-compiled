@@ -61,7 +61,7 @@ externa de build, fornecida pelo projeto acima.
 | Equipe | Autenticar usuários, bloquear o e-mail por 15 min após 5 senhas erradas, separar permissões de administrador e atendente e trocar a própria senha |
 | Operação | Expor prontidão (`/ready`: banco, versão do esquema e outbox) e métricas no formato Prometheus (`/metrics`: requisições por rota, latência, caixas abertos, vendas, outbox e pedidos) |
 | Eventos e e-mail | Consumir Kafka num worker separado, enviar mensagens inválidas à DLQ e publicar eventos e e-mails por uma outbox transacional |
-| Interface | Operar pelo React com dados reais do backend, preservando as views HTML como alternativa |
+| Interface | Operar por um front React separado, com rotas próprias, sobre uma API REST JSON (`/api`) que não conhece telas |
 
 O fluxo de iFood é uma **simulação local por eventos**, sem conexão com a API
 comercial do serviço. O projeto também registra os limites encontrados ao usar
@@ -180,7 +180,8 @@ flowchart LR
     Compiler --> Sim["target/ifood-sim<br/>Simulador de pedidos"]
     React["React + CSS<br/>frontend/src"] --> Esbuild["esbuild"]
     Esbuild --> Assets["frontend/dist<br/>JS e CSS estáticos"]
-    Assets -. "servidos em /assets/" .-> Web
+    Assets -. "servidos pelo nginx<br/>(ou make frontend-dev)" .-> Front["Painel React<br/>fala com /api"]
+    Front -. "JSON" .-> Web
 
     classDef native fill:#e8f4ec,stroke:#175e48,color:#163e31
     class Compiler,Web,Worker,Jobs,Sim native
@@ -221,8 +222,10 @@ integração; ganhos de desempenho precisam ser medidos para cada carga.
 
 ## Arquitetura em execução
 
-O navegador acessa um único servidor. Ele entrega os arquivos estáticos do
-React e as respostas HTML ou JSON das rotas da aplicação. PostgreSQL, Kafka e
+O navegador abre o painel React, servido à parte (nginx no Compose ou
+`make frontend-dev` no desenvolvimento), no mesmo endereço que repassa `/api`
+para o servidor Clojure. O servidor é só uma API JSON: não entrega HTML,
+estáticos nem redirects, e o React decide a navegação. PostgreSQL, Kafka e
 Mailpit são serviços separados, executados pelo Docker Compose. Os processos
 web, worker e tarefas rodam no host ou, com `make docker-up`, como containers
 do mesmo Compose ([Rodar em containers](#rodar-em-containers)).
@@ -249,7 +252,7 @@ flowchart TB
         NativeJobs --> JvmJobs
     end
 
-    Browser <-->|"HTTP · 127.0.0.1:8080<br/>HTML, JS, CSS e JSON"| NativeWeb
+    Browser <-->|"HTTP · /api · JSON"| NativeWeb
     JvmWeb -->|"JDBC · mudança + outbox<br/>na mesma transação"| Postgres[(PostgreSQL)]
     JvmWeb -->|"Pedido simulado"| Kafka["Kafka"]
     Kafka -->|"Consumo de ifood.orders"| JvmWorker
@@ -385,7 +388,8 @@ Em um quarto terminal:
 make sim N=5
 ```
 
-Abra **http://127.0.0.1:8080**. Na primeira execução, o servidor aplica as
+Abra **http://127.0.0.1:5173** (`make frontend-dev`) ou, com a stack em
+containers, **http://127.0.0.1:8080**. Na primeira execução, o servidor aplica as
 migrações pendentes e cria o administrador `admin@bakery.local` com a senha
 `padaria123`. Você pode definir `ADMIN_EMAIL` e `ADMIN_PASSWORD` antes da criação
 inicial para usar outras credenciais.
@@ -395,17 +399,21 @@ A listagem consulta o backend a cada cinco segundos enquanto está visível, e o
 painel, a cada 30 segundos.
 O worker precisa estar ativo para gravar os pedidos recebidos.
 
-`make run` e `make build` também instalam as dependências do front e geram
-`frontend/dist/app.js` e `app.css`. Execute os comandos na raiz do projeto;
-o servidor entrega esses arquivos em `/assets/`. Node só é necessário no build.
+`make run` sobe só a API JSON (em `127.0.0.1:8080/api`). O painel React roda à
+parte: em outro terminal, `make frontend-dev` instala as dependências do front,
+recompila a cada edição e serve o painel em **http://127.0.0.1:5173**,
+repassando `/api` para o `make run` (`API_URL` muda o destino). Execute os
+comandos na raiz do projeto. Node só é necessário para o front.
 
 ### Rodar em containers
 
-A imagem `randon-cljn-app` é gerada a partir das fontes. O Node compila o
-frontend, o Maven resolve e verifica os jars do lock e o `clojure-native`
-compila os quatro binários sem rede. O estágio final usa o JRE 21.
+A imagem `randon-cljn-app` é gerada a partir das fontes. O Maven resolve e
+verifica os jars do lock e o `clojure-native` compila os quatro binários sem
+rede. O estágio final usa o JRE 21 e não leva o front. O painel é a imagem
+`randon-cljn-frontend`: o Node compila o React e o nginx serve os estáticos,
+repassando `/api/` para o web.
 
-Web, worker e tarefas são serviços do perfil `app` do `docker-compose.yml`.
+Web, frontend, worker e tarefas são serviços do perfil `app` do `docker-compose.yml`.
 Sem esse perfil, `make up` sobe só a infraestrutura.
 
 ```bash
@@ -463,29 +471,42 @@ lateral com a seção ativa, resumo de estoque, tabelas com rolagem em telas
 pequenas e uma tela de login própria. Os arquivos, fontes do sistema e ícones
 SVG são locais; a interface não usa CDN.
 
-React renderiza todas as telas (painel, caixa, produtos, encomendas, pedidos,
-relatórios, auditoria, usuários e conta) a partir dos dados reais
-entregues pelas mesmas rotas do backend. Requisições com `Accept: application/json`
-recebem `{page, user, data}`; o navegador envia os formulários com `fetch`
-e mantém a sessão no cookie `HttpOnly`. A navegação, busca, criação, edição,
-exclusão e mudanças de status atualizam a tela sem recarregar a página. Os
-papéis, a validação dos campos, as categorias e as ações possíveis de um pedido
-continuam definidos no Clojure. Erros 401, 403, 404 e 422 também têm respostas JSON.
+O front e o back são separados. O React tem as próprias rotas
+(`frontend/src/router.js`, History API): `/dashboard`, `/register`,
+`/products/12/edit`, `/preorders/new` etc. existem só no navegador. O servidor
+Clojure expõe recursos JSON sob `/api` ([Rotas](#rotas)) e não sabe quais telas
+existem: não monta HTML, não guarda texto de tela e nunca redireciona.
 
-O HTML das views existentes é mantido como alternativa para acesso sem JavaScript.
-A aplicação React não reaproveita nem injeta esse HTML: as telas são componentes
-em `frontend/src/` (`pages.jsx`, `register.jsx`, `preorders.jsx`, `management.jsx` e os
-componentes comuns de `ui.jsx`). Não há um segundo servidor ou configuração de CORS.
+- **Contrato.** O corpo das escritas é JSON; as respostas são 200/201 com o
+  recurso, 202 para trabalho enfileirado, 204 sem corpo, 401
+  `{error: "unauthenticated"}`, 403, 404, 409 `{error, message}` para conflitos
+  de estado (caixa já aberto, terminal obrigatório, pedido que mudou) e 422
+  `{error: "validation", errors: {campo: mensagem}}`.
+- **Navegação.** Sem sessão, o React leva ao login com o destino legível
+  (`/login?next=/products/3`; o painel vai para `/login` puro). Depois de uma
+  ação, ele navega e mostra o aviso; a API não devolve `?msg=`.
+- **Regras.** Papéis, validação, categorias, ações possíveis de um pedido e
+  cálculos ficam no Clojure. Os rótulos (status, formas de pagamento, tipos),
+  datas por extenso, "Hoje/Amanhã" da agenda, formato do CNPJ e a descrição
+  das promoções ficam no front (`frontend/src/labels.js`); `GET /api/options`
+  entrega os valores aceitos.
+- **Mesmo endereço.** Em produção, o nginx serve o painel e repassa `/api`; no
+  desenvolvimento, `frontend/dev-server.mjs` faz o mesmo. Não há CORS.
+
+As telas são componentes em `frontend/src/` (`pages.jsx`, `register.jsx`,
+`preorders.jsx`, `management.jsx`, `stores.jsx`, `promotions.jsx`), com os
+componentes comuns de `ui.jsx`: `Form` envia JSON e mostra os erros 422 nos
+campos; `useResource` carrega e, no painel e nos pedidos, atualiza sozinho.
 Os gráficos dos relatórios são barras em CSS, com legenda, dica ao passar o
 mouse e a tabela equivalente em "Ver tabela".
 
-Edite `frontend/src/app.jsx` e `frontend/src/app.css`. Durante o desenvolvimento,
-rode `make frontend-dev` junto com `make run` e atualize o navegador após editar.
+Durante o desenvolvimento, rode `make run` (API) e `make frontend-dev` (painel
+em http://127.0.0.1:5173, recompilado a cada edição).
 
 ## Testes
 
 ```bash
-make test           # unitários Clojure (test/unit) + testes do front (transporte JSON e valores)
+make test           # unitários Clojure (test/unit) + testes do front (cliente da API, rotas, rótulos e valores)
 make e2e-test       # e2e com PostgreSQL e Redis reais (test/e2e): TTL, commits fora de ordem,
                     # rollback, locks e seleção da venda; `target/e2e-test cache` roda uma suíte
 make cache-http-smoke # duas instâncias web: cache compartilhado e venda versus fechamento (Python 3)
@@ -799,12 +820,13 @@ próprias, descritas em [LIMITATIONS.md](LIMITATIONS.md#10-limitações-da-aplic
 - **Sessão.** É um token aleatório de 32 bytes (hex), guardado na tabela
   `sessions` com validade de 8 h, junto com o terminal escolhido no PDV. O cookie `bakery_session` é `HttpOnly`,
   `SameSite=Lax`.
-- **CSRF.** Todo POST de rota autenticada exige o token anti-CSRF da sessão,
-  no campo `_csrf` ou no header `X-CSRF-Token`; sem ele, 403. O token é o
-  SHA-256 de `csrf:` seguido dos bytes do token de sessão: fica fixo durante a
-  sessão, não precisa de tabela e não revela o cookie. Toda resposta a um
-  usuário logado devolve o token em `X-CSRF-Token` (o React o reenvia), e os
-  formulários POST do HTML recebem o campo oculto depois do cache HTTP.
+- **CSRF.** Todo POST, PUT, PATCH e DELETE de rota autenticada exige o token
+  anti-CSRF da sessão no header `X-CSRF-Token`; sem ele, 403
+  `{error: "csrf"}`. Um campo no corpo não vale. O token é o SHA-256 de
+  `csrf:` seguido dos bytes do token de sessão: fica fixo durante a sessão,
+  não precisa de tabela e não revela o cookie. `POST /api/session` e
+  `GET /api/session` o devolvem em `csrf_token`, e toda resposta a um usuário
+  logado o repete no header `X-CSRF-Token`.
 - **Senhas.** São guardadas como
   `pbkdf2-sha256$120000$salt$hash`. A comparação é em tempo constante, e
   quando o e-mail não existe o hash é calculado mesmo assim, para não revelar
@@ -816,73 +838,75 @@ próprias, descritas em [LIMITATIONS.md](LIMITATIONS.md#10-limitações-da-aplic
   `X-Real-IP`), 20 senhas erradas do mesmo IP em 15 min, para qualquer
   e-mail, também bloqueiam aquele IP. Sem proxy confiável o header é
   ignorado, porque qualquer cliente poderia forjá-lo.
-- **Respostas de acesso.** Rota protegida sem sessão responde 303 para
-  `/login?proximo=…`. Papel insuficiente responde 403. Um e-mail duplicado é
-  detectado pelo SQLState 23505.
+- **Respostas de acesso.** Rota protegida sem sessão responde 401
+  `{error: "unauthenticated"}`, sem redirect: quem leva ao login é o React.
+  Papel insuficiente responde 403. Um e-mail duplicado é detectado pelo
+  SQLState 23505 e volta como 422 no campo `email`.
 
 ## Rotas
+
+Fora de `/api` só existem as rotas de operação; qualquer outro caminho
+responde 404 JSON. Os caminhos abaixo, exceto os três primeiros, ficam sob
+`/api` (ex.: `GET /api/products`).
 
 | Método | Caminho | Acesso | Ação |
 |---|---|---|---|
 | GET | `/health` | público | liveness: `ok` enquanto o processo atende, sem consultar o banco |
 | GET | `/ready` | público | JSON com banco, versão do esquema e outbox; 503 se o banco cai ou falta migração |
 | GET | `/metrics` | público | métricas no formato de texto do Prometheus |
-| GET | `/` | público | redireciona para `/dashboard` |
-| GET/POST | `/login` | público | formulário e autenticação |
-| POST | `/logout` | público | encerra a sessão |
+| GET | `/session` | público | usuário logado e `csrf_token`; 401 sem sessão |
+| POST | `/session` | público | login `{email, password}`: 200 com o usuário e o cookie; 401 ou 429 |
+| DELETE | `/session` | logado | logout (204) |
+| PUT | `/session/terminal` | logado | escolhe o terminal do PDV `{terminal_id}` (422 se inativo) |
+| PUT | `/account/password` | logado | troca de senha `{current, new, confirmation}` (204; 422) |
+| GET | `/options` | logado | valores aceitos: categorias, formas de pagamento, papéis, fusos, status… |
 | GET | `/dashboard` | logado | resumo do dia |
-| GET | `/account` | logado | dados da conta |
-| POST | `/account/password` | logado | troca de senha (confere a atual) |
-| GET | `/register` | logado | PDV com o caixa aberto do terminal, ou formulário de abertura (sem terminal: 303 para a escolha) |
-| GET/POST | `/register/terminal` | logado | escolha do terminal da sessão (`terminal_id`) |
-| POST | `/register/open` | logado | abre o caixa (`cash_float`) |
-| POST | `/register/sales` | logado | registra uma venda (`q_<id>`, `discount`, `method`, `received`, `cpf`; 422 com erros) |
-| GET | `/register/sales/:id` | logado | detalhe da venda, com PIX quando pendente |
-| POST | `/register/sales/:id/pix` | logado | confirma o recebimento do PIX |
-| POST | `/register/sales/:id/cancel` | logado | cancela (PIX pendente: atendente; paga: admin) |
-| POST | `/register/movements` | logado | sangria ou suprimento (`kind`, `value`, `reason`) |
-| GET | `/register/closing` | logado | conferência antes de fechar |
-| POST | `/register/close` | logado | fecha com o valor contado |
-| GET | `/register/:id` | logado | resumo de um caixa fechado |
-| GET | `/preorders?status=` | logado | agenda por dia ou lista por status |
-| GET | `/preorders/new` | logado | formulário de encomenda |
-| POST | `/preorders` | logado | registra (422 com erros) |
-| GET | `/preorders/:id` | logado | detalhe com ações |
-| POST | `/preorders/:id/status` | logado | `action=produce\|ready\|deliver\|cancel&from=STATUS` |
-| GET | `/products?q=` | logado | lista com busca |
-| GET | `/products/new` | logado | formulário de criação |
-| POST | `/products` | logado | criação (422 com erros) |
-| GET | `/products/:id`, `/products/:id/edit` | logado | detalhe e edição |
-| POST | `/products/:id` | logado | atualiza |
-| POST | `/products/:id/delete` | admin | exclui |
-| POST | `/products/:id/stock` | logado | lança entrada, perda ou ajuste no livro de estoque |
-| GET | `/orders?status=` | logado | painel com filtro e contagem por status |
-| POST | `/orders/simulate` | logado | publica um pedido de teste no Kafka |
+| GET | `/terminals` | logado | terminais ativos e o atual da sessão |
+| GET | `/register` | logado | caixa do terminal: aberto (catálogo, promoções, conferência) ou `register: null` com o histórico; 409 `terminal-required` sem terminal |
+| POST | `/register` | logado | abre o caixa `{cash_float}` (201; 409 `already-open`) |
+| POST | `/register/sales` | logado | venda `{items: [{product_id, quantity}], discount, method, received, cpf}` (201; 422) |
+| POST | `/register/movements` | logado | sangria ou suprimento `{kind, value, reason}` (201; 422) |
+| GET | `/register/closing` | logado | conferência antes de fechar (409 `no-register`) |
+| POST | `/register/closing` | logado | fecha `{counted, note}` (201; 409 `pix-pending`) |
+| GET | `/registers/:id` | logado | resumo de um caixa |
+| GET | `/sales/:id` | logado | cupom, com a cobrança PIX quando pendente |
+| POST | `/sales/:id/pix-confirmation` | logado | confirma o PIX |
+| POST | `/sales/:id/cancellation` | logado | cancela `{reason}` (PIX pendente: atendente; paga: admin) |
+| GET | `/preorders?status=` | logado | agenda por dia (`today` para o front nomear os dias) ou lista por status |
+| POST | `/preorders` | logado | registra (201; 422) |
+| GET | `/preorders/:id` | logado | detalhe com as ações possíveis |
+| POST | `/preorders/:id/transitions` | logado | `{action: produce\|ready\|deliver\|cancel, from}` (409 se mudou) |
+| GET | `/products?q=` | logado | lista com busca e resumo do estoque da loja |
+| POST | `/products` | logado | criação (201; 422) |
+| GET | `/products/:id` | logado | detalhe, livro de estoque e saldo por loja |
+| PUT | `/products/:id` | logado | atualiza; diferença de estoque vira ajuste |
+| DELETE | `/products/:id` | admin | exclui (204) |
+| POST | `/products/:id/movements` | logado | entrada, perda ou ajuste `{kind, quantity, reason}` (201; 422) |
+| GET | `/orders?status=` | logado | pedidos com filtro e contagem por status |
+| POST | `/orders/simulations` | logado | publica um pedido de teste no Kafka (202; 503 sem Kafka) |
 | GET | `/orders/:id` | logado | detalhe com itens e ações |
-| POST | `/orders/:id/status` | logado | `action=confirm\|dispatch\|deliver\|cancel&from=STATUS` |
-| GET/POST | `/stores` | admin | lojas com terminais; cadastro de loja (422 com erros) |
-| POST | `/stores/:id/terminals` | admin | adiciona um terminal (`name`) |
-| POST | `/terminals/:id/deactivate` | admin | desativa um terminal sem caixa aberto |
-| GET/POST | `/promotions` | admin | promoções com regra e vigência; cadastro (422 com erros) |
-| POST | `/promotions/:id/toggle` | admin | ativa ou desativa |
-| GET | `/users` | admin | lista de usuários |
-| GET | `/users/new` | admin | formulário de criação |
-| POST | `/users` | admin | criação (422 com erros) |
-| POST | `/users/:id/delete` | admin | exclui (não permite excluir a si mesmo) |
+| POST | `/orders/:id/transitions` | logado | `{action: confirm\|dispatch\|deliver\|cancel, from}` (409 se mudou) |
+| GET/POST | `/stores` | admin | lojas com terminais e regiões; cadastro (201; 422) |
+| POST | `/stores/:id/terminals` | admin | adiciona um terminal `{name}` (201; 422) |
+| DELETE | `/terminals/:id` | admin | desativa um terminal sem caixa aberto (204; 409) |
+| GET/POST | `/promotions` | admin | promoções e catálogo; cadastro (201; 422) |
+| PUT | `/promotions/:id/active` | admin | `{active: true\|false}` |
+| GET/POST | `/users` | admin | lista; criação (201; 422) |
+| DELETE | `/users/:id` | admin | exclui (204; 409 `own` para si mesmo) |
 | GET | `/reports?from=&to=` | admin | relatório do período (padrão: últimos 7 dias; máximo 366) |
 | GET | `/reports/sales.csv?from=&to=` | admin | vendas do período em CSV (`;`, para planilhas pt-BR) |
-| POST | `/reports/summary` | admin | enfileira o resumo de hoje por e-mail ao gerente |
+| POST | `/reports/summary` | admin | enfileira o resumo de hoje por e-mail ao gerente (202) |
 | GET | `/audit?action=&user=` | admin | trilha de auditoria (últimos 200 registros) |
 
-Exemplo com `curl`:
+Exemplo com `curl`, direto na API do `make run`:
 
 ```bash
-curl -s -c /tmp/bakery.cookies -o /dev/null -w '%{http_code}\n' \
-  --data-urlencode email=admin@bakery.local --data-urlencode password=padaria123 \
-  http://127.0.0.1:8080/login
-curl -s -b /tmp/bakery.cookies -X POST -o /dev/null -w '%{redirect_url}\n' \
-  http://127.0.0.1:8080/orders/simulate
-curl -s -b /tmp/bakery.cookies http://127.0.0.1:8080/orders | grep -o 'tag [A-Z]*' | sort | uniq -c
+api=http://127.0.0.1:8080/api
+token="$(curl -s -c /tmp/bakery.cookies -H 'Content-Type: application/json' \
+  --data '{"email":"admin@bakery.local","password":"padaria123"}' "$api/session" | jq -r .csrf_token)"
+curl -s -b /tmp/bakery.cookies -X POST -H "X-CSRF-Token: $token" -o /dev/null -w '%{http_code}\n' \
+  "$api/orders/simulations"
+curl -s -b /tmp/bakery.cookies "$api/orders" | jq '.counts'
 ```
 
 ## Estrutura
@@ -895,8 +919,9 @@ src/bakery/
   ifood_sim.clj            binário simulador: publica pedidos (ou um inválido)
   http/                    servidor nativo, roteador, requisição/cookies, respostas, cache HTTP
   http/routes.clj          rotas com nível de acesso, sessão por cookie, /ready e /metrics
-  controller/              HTTP: lê form e sessão, chama o service, escolhe view ou redirect
-                           (products, users, orders, register, preorders, stores, promotions, management)
+  controller/              API JSON: lê o corpo e a sessão, chama o service, responde o
+                           recurso ou o status (session, products, users, orders, register,
+                           preorders, stores, promotions, management)
   services/                regras de negócio e transações (dados, outbox e auditoria juntos):
                            register, sales, products, preorders, orders, stores, promotions,
                            users (login e senha), dashboard, reports e ifood (processamento
@@ -906,7 +931,6 @@ src/bakery/
                            report (períodos, CSV)
   repository/              SQL de produtos, usuários, pedidos, estoque (livro), caixa,
                            vendas, lojas, promoções, encomendas, outbox, auditoria e relatórios
-  view/                    HTML sem JavaScript, com componentes comuns
   db/postgres.clj          adaptador JDBC sobre pool HikariCP: linhas viram mapas, transações, SQLState
   db/migrations.clj        Flyway: baseline sobre o mecanismo anterior e versão esperada
   infra/                   integrações externas do processo:
@@ -926,16 +950,19 @@ src/bakery/
     pix.clj                BR Code do PIX (EMV) e CRC16 em Clojure
     qrcode.clj             QR Code com zxing, convertido em caminho SVG
 frontend/
-  src/app.jsx              layout React, navegação e envio de formulários
-  src/pages.jsx            login, produtos, usuários, pedidos e mapa de telas
+  src/app.jsx              layout React, sessão, mapa de rotas e avisos
+  src/router.js            rotas do navegador (History API), Link e destino do login
+  src/labels.js            rótulos pt-BR, datas, CNPJ e descrição das promoções
+  src/pages.jsx            login, produtos, usuários e pedidos
   src/register.jsx         caixa (PDV), venda, PIX e fechamento
   src/preorders.jsx        agenda, formulário e detalhe das encomendas
   src/management.jsx       painel, relatórios com gráficos, auditoria e conta
   src/stores.jsx           lojas e terminais
   src/promotions.jsx       promoções (regras em promotions.js)
-  src/ui.jsx               componentes e formatação comuns
+  src/ui.jsx               componentes comuns: Form (JSON e erros 422), useResource
+  dev-server.mjs           desenvolvimento: recompila, serve o painel e repassa /api
   src/money.js             valores em centavos para a prévia da venda
-  src/api.js               transporte JSON com a sessão existente
+  src/api.js               cliente da API: JSON, cookie, token anti-CSRF e ApiError
   src/app.css              estilos responsivos compartilhados
   dist/                    JS e CSS gerados (fora do Git)
 test/unit/bakery/          unitários: <caminho>_test.clj testa o namespace de mesmo caminho em src/
@@ -945,7 +972,8 @@ interop/                   sondas dos limites da interop Java
 scripts/                   deps.sh, smoke.sh, interop-probes.sh, clojure-native-docker.sh
                            e in-container.sh (binário num container descartável)
 docker/compiler.Dockerfile imagem do compilador: a publicada no GHCR mais o JDK 21
-docker/app.Dockerfile      imagem da aplicação: binários, jars e front sobre o JRE 21
+docker/app.Dockerfile      imagem da API: binários e jars sobre o JRE 21 (sem o front)
+docker/frontend.Dockerfile imagem do painel: React compilado servido pelo nginx
 docker/app-entrypoint.sh   escolhe o binário, ajusta o classpath e sobe o socat do web
 db/init.sql                esquema base em português, como foi criado (a V9 traduz)
 db/migrations/             migrações Flyway V<n>__<description>.sql

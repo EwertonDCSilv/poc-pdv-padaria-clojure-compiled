@@ -389,8 +389,10 @@ O Makefile ainda exporta `LC_NUMERIC=C.UTF-8`.
   (`bakery.util.format`) e as vendas do dia em `bakery.http.routes` usam o
   fuso fixo `America/Sao_Paulo`.
 - **Segurança.**
-  - **DONE** — todo POST autenticado exige o token anti-CSRF da sessão
-    (campo `_csrf` ou header), além do cookie `SameSite=Lax`.
+  - **DONE** — toda escrita autenticada (POST, PUT, PATCH, DELETE) exige o
+    token anti-CSRF da sessão no header `X-CSRF-Token`, além do cookie
+    `SameSite=Lax`. O servidor é só uma API JSON sob `/api`; o front React é
+    separado.
   - **DONE** — o login bloqueia por 15 min o e-mail após 5 senhas erradas
     seguidas e o IP após 20 (o IP só conta quando o proxy é confiável); a
     resposta é 429.

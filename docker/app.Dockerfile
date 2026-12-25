@@ -60,7 +60,6 @@ COPY db/migrations/ /app/db/migrations/
 COPY docker/app-entrypoint.sh /app/
 
 FROM runtime AS tests
-COPY --from=frontend /frontend/dist/ /app/frontend/dist/
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends jq python3 \
  && rm -rf /var/lib/apt/lists/*

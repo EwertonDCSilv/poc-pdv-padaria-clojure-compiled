@@ -156,14 +156,14 @@ services:
       timeout: 3s
       retries: 20
 
-  # A API escuta em 8080 na rede Compose. O painel público fica no frontend.
+  # A API JSON escuta em 8080 na rede Compose; só fala /api. O painel (React)
+  # é o serviço frontend, que serve os estáticos e repassa /api para cá.
   web:
     <<: *app
     command: ["bakery"]
     environment:
       <<: *app-env
       BAKERY_OTLP_URL: "${BAKERY_OTLP_URL:-}"
-      BAKERY_API_ONLY: "true"
       # O nginx do frontend sobrescreve X-Real-IP. A porta da API publicada
       # em 127.0.0.1 aceita o header de clientes locais.
       BAKERY_TRUST_PROXY: "true"

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyPromotions, productRule, effective } from '../src/promotions.js';
 
-const buy3 = { name: 'Leve 3 sonhos, pague 2', kind: 'buy_x_pay_y', product_id: 3, buy: 3, pay: 2, rule: 'Leve 3, pague 2' };
-const endOfDay = { name: 'Pão do fim do dia', kind: 'hours', category: 'Pães', percent: '30.00', start_hour: 18, end_hour: 20, rule: '30% das 18h às 20h' };
+const buy3 = { name: 'Leve 3 sonhos, pague 2', kind: 'buy_x_pay_y', product_id: 3, buy: 3, pay: 2 };
+const endOfDay = { name: 'Pão do fim do dia', kind: 'hours', category: 'Pães', percent: '30.00', start_hour: 18, end_hour: 20 };
 
 test('vigência por horário (fim exclusivo) e por data', () => {
   assert.deepEqual([17, 18, 19, 20].map(h => effective(endOfDay, '2026-12-10', h)), [false, true, true, false]);
