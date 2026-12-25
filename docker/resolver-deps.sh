@@ -4,8 +4,8 @@ set -eu
 
 grep -Fx "# pom-sha256 $(sha256sum pom.xml | cut -d ' ' -f 1)" deps.lock
 mvn -B -ntp -C org.apache.maven.plugins:maven-dependency-plugin:3.11.0:copy-dependencies \
-    -DincludeScope=runtime -Dmdep.useRepositoryLayout=true -DoutputDirectory=/repositorio
+    -DincludeScope=runtime -Dmdep.useRepositoryLayout=true -DoutputDirectory=/repository
 mkdir /jars
-awk 'NF && $1 !~ /^#/ {print $2 "  /repositorio/" $1}' deps.lock > /checksums
+awk 'NF && $1 !~ /^#/ {print $2 "  /repository/" $1}' deps.lock > /checksums
 sha256sum -c /checksums
-while read -r soma jar; do cp "$jar" /jars/; done < /checksums
+while read -r sum jar; do cp "$jar" /jars/; done < /checksums

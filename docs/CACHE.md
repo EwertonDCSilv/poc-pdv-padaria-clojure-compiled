@@ -1,8 +1,8 @@
 # Cache Redis e concorrência
 
-Incremento da Fase 2 de `external_plan/ROADMAP_REDE_PADARIAS.md` (plano local).
+Incremento da Fase 2 de `external_plan/ROADMAP_BAKERY_NETWORK.md` (plano local).
 O compilador usa `ghcr.io/ewertondcsilv/clojure-compiler:v0.0.4`, fixado por
-digest em `docker/compilador.Dockerfile`.
+digest em `docker/compiler.Dockerfile`.
 
 ## Execução
 
@@ -12,15 +12,15 @@ processos usam `redis://redis:6379/0`. O cliente é o
 com pool de até duas conexões e timeouts de conexão/socket de 200 ms. A
 espera pelo pool também tem limite de 200 ms.
 
-`CACHE_ATIVO=false` desliga o cache. `CACHE_PREFIXO` isola aplicações no mesmo
-Redis (padrão `padaria:v4`). `REDIS_URL` aceita URI com autenticação, banco e
+`CACHE_ENABLED=false` desliga o cache. `CACHE_PREFIX` isola aplicações no mesmo
+Redis (padrão `bakery:v4`). `REDIS_URL` aceita URI com autenticação, banco e
 TLS (`rediss://`). Não grave credenciais no repositório.
 
 | Camada | Conteúdo | TTL máximo |
 |---|---|---|
 | Repositório | Produtos por busca e por ID | 30 s |
 | Consulta do painel | Cinco produtos mais vendidos nos últimos 30 dias | 60 s |
-| Respostas HTTP | GET autenticado de `/produtos`, `/produtos/:id`, `/pedidos`, `/pedidos/:id`, `/painel` e `/relatorios` | 5 s |
+| Respostas HTTP | GET autenticado de `/products`, `/products/:id`, `/orders`, `/orders/:id`, `/dashboard` e `/reports` | 5 s |
 
 O cache HTTP é privado no servidor: autorização e consulta da sessão ocorrem
 em toda requisição. A identidade inclui usuário, papel, loja, terminal,
@@ -30,7 +30,7 @@ Senhas, tokens e respostas de login não entram no cache.
 
 ## Consultas e atualizações
 
-O ponto explícito de definição é `pg/com-cache`, ao lado da consulta no
+O ponto explícito de definição é `pg/with-cache`, ao lado da consulta no
 repositório ou no adaptador HTTP. As chaves são opacas (SHA-256). Consultas
 armazenam JSON. Respostas HTTP usam uma chave de formato versionada e um
 único valor Redis: uma linha JSON com status, cabeçalhos e tamanho, seguida
@@ -60,12 +60,12 @@ sem erros HTTP ou de socket.
 
 O p99 variou de 21 a 819 ms com o envelope JSON e de 12 a 795 ms com o
 corpo bruto. São medições locais em janelas curtas. Os dados brutos desta
-execução estão em `target/cache-corpo-benchmark/resultados.json`.
+execução estão em `target/cache-body-benchmark/results.json`.
 
 Em gravações JFR separadas de 5 s, o Jackson apareceu em
 `_decodeEscaped` em 21 de 39 amostras de execução antes da mudança e em
 zero de sete depois. A amostra curta serve para inspecionar o caminho de
-leitura. As gravações ficam em `target/cache-corpo-perfil/`.
+leitura. As gravações ficam em `target/cache-body-profile/`.
 
 ### Geração e invalidação
 
@@ -78,9 +78,9 @@ inclusive commits fora de ordem. Rollback não publica dados intermediários.
 Entradas antigas expiram pelo TTL; não há `KEYS`, `FLUSHDB`, nem necessidade
 de invalidar Redis depois de um commit.
 
-Dentro de `pg/transacao`, `pg/com-cache` sempre consulta o banco. A conexão
+Dentro de `pg/transaction`, `pg/with-cache` sempre consulta o banco. A conexão
 JDBC fica fixa até o commit/rollback, sem reconexão intermediária. Chamadas
-internas a `pg/transacao` participam da transação externa e não fazem commit
+internas a `pg/transaction` participam da transação externa e não fazem commit
 independente; exceções devem chegar ao limite externo para desfazer a operação.
 
 Esta estratégia prioriza coerência neste incremento: cada acesso cacheável
@@ -92,7 +92,7 @@ medições de carga continuam como próximos itens da Fase 2.
 
 ## Locks e transações de escrita
 
-Venda, confirmação de PIX, cancelamento, sangria/suprimento e fechamento
+Venda, confirmação de PIX, cancelamento, withdrawal/deposit e fechamento
 adquirem lock de linha no caixa na transação. O fechamento verifica PIX e
 calcula totais depois de adquirir o lock; uma venda concorrente não entra
 depois dessa conferência. O registro de venda também recusa caixa fechado.
@@ -110,14 +110,15 @@ atomicidade com estoque e itens.
 ```sh
 make up
 make test
-make cache-test
+make e2e-test
 make cache-http-smoke
 make smoke
 make docker-smoke
 make docker-cache-http-smoke
 ```
 
-`cache-test` exige PostgreSQL e Redis reais: verifica round-trip JSON,
+`e2e-test` (suítes `cache`, `http.cache`, `db.postgres` e `repository.register`
+em `test/e2e/`) exige PostgreSQL e Redis reais: verifica round-trip JSON,
 compartilhamento entre clientes, TTL, cache de nil, fallback, escrita em
 outra conexão, rollback de transação interna, commits fora de ordem e
 contenção de lock com `lock_timeout` de 100 ms. O teste cria tabela, terminal
@@ -131,6 +132,6 @@ roteiro com duas instâncias em containers. O teste desativa seu terminal e
 remove seu produto; os caixas, vendas e auditoria ficam no histórico.
 
 `interop/probes/09_redis.clj` verifica o Jedis pela ponte JVM. `/metrics`
-expõe `padaria_cache_acertos_total`, `padaria_cache_faltas_total` e
-`padaria_cache_falhas_total` por processo. A indisponibilidade de Redis não
+expõe `bakery_cache_hits_total`, `bakery_cache_misses_total` e
+`bakery_cache_failures_total` por processo. A indisponibilidade de Redis não
 retira a prontidão da aplicação, pois o banco continua atendendo as leituras.

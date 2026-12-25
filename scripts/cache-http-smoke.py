@@ -17,69 +17,69 @@ import urllib.request
 import uuid
 
 
-class SemRedirecionar(urllib.request.HTTPRedirectHandler):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
         return None
 
 
-class Cliente:
-    def __init__(self, porta):
-        self.base = f"http://127.0.0.1:{porta}"
+class Customer:
+    def __init__(self, port):
+        self.base = f"http://127.0.0.1:{port}"
         self.cookies = http.cookiejar.CookieJar()
         self.http = urllib.request.build_opener(
-            SemRedirecionar(), urllib.request.HTTPCookieProcessor(self.cookies))
+            NoRedirect(), urllib.request.HTTPCookieProcessor(self.cookies))
 
     def csrf(self):
-        """Token anti-CSRF da sessão atual (padaria.seguranca/csrf), ou None."""
+        """Token anti-CSRF da sessão atual (bakery.util.security/csrf), ou None."""
         for c in self.cookies:
-            if c.name == "padaria_sessao":
+            if c.name == "bakery_session":
                 return hashlib.sha256(b"csrf:" + bytes.fromhex(c.value)).hexdigest()
         return None
 
-    def req(self, caminho, dados=None, accept="application/json"):
+    def req(self, path, data=None, accept="application/json"):
         headers = {"Accept": accept}
-        if dados is not None and self.csrf():
+        if data is not None and self.csrf():
             headers["X-CSRF-Token"] = self.csrf()
-        req = urllib.request.Request(self.base + caminho, headers=headers,
-                                     data=None if dados is None else urllib.parse.urlencode(dados).encode())
+        req = urllib.request.Request(self.base + path, headers=headers,
+                                     data=None if data is None else urllib.parse.urlencode(data).encode())
         try:
             r = self.http.open(req, timeout=15)
-        except urllib.error.HTTPError as erro:
-            r = erro
+        except urllib.error.HTTPError as error:
+            r = error
         with r:
             return r.status, r.headers, r.read().decode()
 
-    def dados(self, caminho):
-        status, _, corpo = self.req(caminho)
-        assert status == 200, (caminho, status, corpo)
-        return json.loads(corpo)["dados"]
+    def data(self, path):
+        status, _, body = self.req(path)
+        assert status == 200, (path, status, body)
+        return json.loads(body)["data"]
 
-    def post(self, caminho, dados):
-        status, headers, corpo = self.req(caminho, dados)
-        assert status == 303, (caminho, status, corpo)
+    def post(self, path, data):
+        status, headers, body = self.req(path, data)
+        assert status == 303, (path, status, body)
         return headers["Location"]
 
 
-def porta_livre():
+def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
 
 
-def executar():
-    raiz = Path(__file__).resolve().parent.parent
-    processos = []
-    produto = terminal = None
-    nome = "Cache HTTP " + uuid.uuid4().hex[:12]
-    with tempfile.TemporaryDirectory(prefix="padaria-cache-") as tmp:
+def run():
+    root = Path(__file__).resolve().parent.parent
+    processes = []
+    product = terminal = None
+    name = "Cache HTTP " + uuid.uuid4().hex[:12]
+    with tempfile.TemporaryDirectory(prefix="bakery-cache-") as tmp:
         try:
-            clientes = []
+            customers = []
             for i in range(2):
-                porta = porta_livre()
+                port = free_port()
                 with open(Path(tmp) / f"web-{i}.log", "w") as log:
-                    processos.append(subprocess.Popen([os.getenv("CACHE_HTTP_WEB", str(raiz / "target/padaria"))], cwd=raiz,
-                                     env={**os.environ, "PORT": str(porta)}, stdout=log, stderr=log))
-                c = Cliente(porta)
+                    processes.append(subprocess.Popen([os.getenv("CACHE_HTTP_WEB", str(root / "target/bakery"))], cwd=root,
+                                     env={**os.environ, "PORT": str(port)}, stdout=log, stderr=log))
+                c = Customer(port)
                 for _ in range(100):
                     try:
                         if c.req("/ready")[0] == 200:
@@ -89,60 +89,60 @@ def executar():
                     time.sleep(.1)
                 else:
                     raise AssertionError("web não ficou pronto")
-                c.post("/login", {"email": os.getenv("ADMIN_EMAIL", "admin@padaria.local"),
-                                  "senha": os.getenv("ADMIN_SENHA", "padaria123")})
-                clientes.append(c)
-            a, b = clientes
-            a.post("/produtos", {"nome": nome, "categoria": "Doces", "preco": "2.50", "estoque": "10"})
-            produto = a.dados("/produtos?q=" + urllib.parse.quote(nome))["produtos"][0]["id"]
-            caminho = f"/produtos/{produto}"
-            assert a.dados(caminho)["produto"]["estoque"] == 10
-            assert b.dados(caminho)["produto"]["estoque"] == 10
-            antes = int(re.search(r"^padaria_cache_acertos_total (\d+)$", b.req("/metrics")[2], re.M)[1])
-            assert b.dados(caminho)["produto"]["estoque"] == 10
-            depois = int(re.search(r"^padaria_cache_acertos_total (\d+)$", b.req("/metrics")[2], re.M)[1])
-            assert depois > antes, "sem acerto real do Redis"
-            status, headers, html = b.req(caminho, accept="text/html")
-            assert status == 200 and "text/html" in headers["Content-Type"] and nome in html
+                c.post("/login", {"email": os.getenv("ADMIN_EMAIL", "admin@bakery.local"),
+                                  "password": os.getenv("ADMIN_PASSWORD", "padaria123")})
+                customers.append(c)
+            a, b = customers
+            a.post("/products", {"name": name, "category": "Doces", "price": "2.50", "stock": "10"})
+            product = a.data("/products?q=" + urllib.parse.quote(name))["products"][0]["id"]
+            path = f"/products/{product}"
+            assert a.data(path)["product"]["stock"] == 10
+            assert b.data(path)["product"]["stock"] == 10
+            before = int(re.search(r"^bakery_cache_hits_total (\d+)$", b.req("/metrics")[2], re.M)[1])
+            assert b.data(path)["product"]["stock"] == 10
+            after = int(re.search(r"^bakery_cache_hits_total (\d+)$", b.req("/metrics")[2], re.M)[1])
+            assert after > before, "sem acerto real do Redis"
+            status, headers, html = b.req(path, accept="text/html")
+            assert status == 200 and "text/html" in headers["Content-Type"] and name in html
             assert headers["Cache-Control"] == "no-store"
-            a.post(caminho, {"nome": nome, "categoria": "Doces", "preco": "2.50", "estoque": "20"})
-            assert b.dados(caminho)["produto"]["estoque"] == 20, "update não invalidou outra instância"
+            a.post(path, {"name": name, "category": "Doces", "price": "2.50", "stock": "20"})
+            assert b.data(path)["product"]["stock"] == 20, "update não invalidou outra instância"
             print("ok cache entre processos, HTML/JSON e update imediato")
 
-            loja = a.dados("/lojas")["lojas"][0]["id"]
-            a.post(f"/lojas/{loja}/terminais", {"nome": nome})
-            terminal = next(t["id"] for t in a.dados("/caixa/terminal")["terminais"] if t["nome"] == nome)
-            for c in clientes:
-                c.post("/caixa/terminal", {"terminal_id": terminal})
+            store = a.data("/stores")["stores"][0]["id"]
+            a.post(f"/stores/{store}/terminals", {"name": name})
+            terminal = next(t["id"] for t in a.data("/register/terminal")["terminals"] if t["name"] == name)
+            for c in customers:
+                c.post("/register/terminal", {"terminal_id": terminal})
             # A corrida é real: cada chamada chega a um processo single-thread
             # diferente. Qualquer ordem deve preservar total e estoque.
             with concurrent.futures.ThreadPoolExecutor(2) as pool:
                 for _ in range(3):
-                    a.post("/caixa/abrir", {"fundo": "0"})
-                    caixa = a.dados("/caixa")["caixa"]["id"]
-                    estoque = b.dados(caminho)["produto"]["estoque"]
-                    venda = pool.submit(a.req, "/caixa/vendas", {f"q_{produto}": "1", "forma": "dinheiro", "recebido": "2.50"})
-                    fechar = pool.submit(b.req, "/caixa/fechar", {"contado": "0"})
-                    rv, rf = venda.result(), fechar.result()
+                    a.post("/register/open", {"cash_float": "0"})
+                    register = a.data("/register")["register"]["id"]
+                    stock = b.data(path)["product"]["stock"]
+                    sale = pool.submit(a.req, "/register/sales", {f"q_{product}": "1", "method": "cash", "received": "2.50"})
+                    close = pool.submit(b.req, "/register/close", {"counted": "0"})
+                    rv, rf = sale.result(), close.result()
                     assert rv[0] == rf[0] == 303, (rv, rf)
-                    vendeu = "/caixa/vendas/" in rv[1]["Location"]
-                    resumo = a.dados(f"/caixa/{caixa}")
-                    assert resumo["caixa"]["fechado_em"]
-                    assert len(resumo["vendas"]) == int(vendeu)
-                    assert resumo["conferencia"]["esperado_dinheiro"] == ("2.50" if vendeu else "0.00")
-                    assert b.dados(caminho)["produto"]["estoque"] == estoque - int(vendeu)
-                    assert a.post("/caixa/vendas", {f"q_{produto}": "1", "forma": "debito"}).endswith("msg=sem-caixa")
+                    sold = "/register/sales/" in rv[1]["Location"]
+                    summary = a.data(f"/register/{register}")
+                    assert summary["register"]["closed_at"]
+                    assert len(summary["sales"]) == int(sold)
+                    assert summary["reconciliation"]["expected_cash"] == ("2.50" if sold else "0.00")
+                    assert b.data(path)["product"]["stock"] == stock - int(sold)
+                    assert a.post("/register/sales", {f"q_{product}": "1", "method": "debit"}).endswith("msg=no-register")
             print("ok 3 corridas venda/fechamento: estoque e totais coerentes")
         finally:
-            if processos and processos[0].poll() is None and 'a' in locals():
+            if processes and processes[0].poll() is None and 'a' in locals():
                 if terminal:
-                    a.req("/caixa/fechar", {"contado": "0"})
-                    a.req(f"/terminais/{terminal}/desativar", {})
-                if produto:
-                    a.req(f"/produtos/{produto}/excluir", {})
-                for c in clientes:
+                    a.req("/register/close", {"counted": "0"})
+                    a.req(f"/terminals/{terminal}/deactivate", {})
+                if product:
+                    a.req(f"/products/{product}/delete", {})
+                for c in customers:
                     c.req("/logout", {})
-            for p in processos:
+            for p in processes:
                 p.terminate()
                 try:
                     p.wait(timeout=15)
@@ -152,4 +152,4 @@ def executar():
 
 
 if __name__ == "__main__":
-    executar()
+    run()

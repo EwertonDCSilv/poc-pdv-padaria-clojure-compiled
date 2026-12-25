@@ -44,17 +44,17 @@ externa de build, fornecida pelo projeto acima.
 [Telas](#telas-do-sistema) · [Começar](#como-rodar) · [Containers](#rodar-em-containers) ·
 [Arquitetura](#arquitetura-em-execução) ·
 [Operação do dia](#operação-do-dia) · [Pedidos e eventos](#fluxo-dos-pedidos) · [Testes](#testes) ·
-[Rotas](#rotas) · [Limitações](LIMITACOES.md)
+[Rotas](#rotas) · [Limitações](LIMITATIONS.md)
 
 ## O que a POC demonstra
 
 | Área | O que é possível fazer |
 |---|---|
 | Painel | Ver o dia num relance: vendas do balcão e do iFood, vendas por loja, caixas abertos na rede, encomendas de hoje e de amanhã, produtos abaixo do mínimo e situação das integrações |
-| Rede de lojas | Cadastrar lojas (CNPJ validado) e terminais de caixa. Cada terminal tem o seu caixa, e cada venda fica ligada à loja |
+| Rede de lojas | Cadastrar lojas (CNPJ validado, região, endereço, fuso e horário) e terminais de caixa. Cada terminal tem o seu caixa, e cada venda fica ligada à loja |
 | Caixa (PDV) | Escolher o terminal, abrir o caixa com fundo de troco, vender com promoções automáticas, desconto manual e CPF na nota em quatro formas de pagamento, gerar o PIX "copia e cola" com QR Code, lançar sangria e suprimento e fechar com conferência da gaveta |
 | Promoções | Cadastrar "leve X, pague Y" por produto e descontos percentuais por faixa de horário (produto, categoria ou venda toda), com vigência por data, e ativá-las ou desativá-las |
-| Produtos e estoque | Cadastrar, editar e buscar produtos. Cada entrada, perda, ajuste, venda e estorno fica num livro de movimentos, com estoque mínimo por produto |
+| Produtos e estoque | Cadastrar, editar e buscar produtos. O estoque é de cada loja; cada entrada, perda, ajuste, venda e estorno fica num livro de movimentos da loja, com estoque mínimo por produto |
 | Encomendas | Agendar bolos e salgados com sinal, acompanhar a produção e avisar o cliente por e-mail na confirmação, na véspera e quando a encomenda fica pronta |
 | Pedidos iFood | Simular a chegada de pedidos, filtrar por status e acompanhar as etapas até a entrega |
 | Gestão | Consultar relatórios por período com gráficos, exportar as vendas em CSV, receber o resumo do dia por e-mail e consultar a auditoria |
@@ -65,7 +65,7 @@ externa de build, fornecida pelo projeto acima.
 
 O fluxo de iFood é uma **simulação local por eventos**, sem conexão com a API
 comercial do serviço. O projeto também registra os limites encontrados ao usar
-o compilador em uma aplicação com bibliotecas Java: [LIMITACOES.md](LIMITACOES.md).
+o compilador em uma aplicação com bibliotecas Java: [LIMITATIONS.md](LIMITATIONS.md).
 
 ## Telas do sistema
 
@@ -78,14 +78,14 @@ a versão mobile, em 390 × 844. Clique nas imagens para abrir em tamanho maior.
 Vendas do balcão e do iFood, caixa aberto, encomendas de hoje e de amanhã,
 produtos para repor, mais vendidos e situação da outbox.
 
-![Painel do dia com vendas, caixa aberto, encomendas, reposição de estoque e mais vendidos](docs/screenshots/painel.png)
+![Painel do dia com vendas, caixa aberto, encomendas, reposição de estoque e mais vendidos](docs/screenshots/dashboard.png)
 
 ### Caixa (PDV)
 
 Catálogo por categoria, venda atual com desconto e forma de pagamento,
 últimas vendas e conferência do caixa.
 
-![Caixa aberto com catálogo, venda atual, últimas vendas e conferência da gaveta](docs/screenshots/caixa.png)
+![Caixa aberto com catálogo, venda atual, últimas vendas e conferência da gaveta](docs/screenshots/register.png)
 
 <details>
 <summary>Venda PIX</summary>
@@ -93,7 +93,7 @@ Catálogo por categoria, venda atual com desconto e forma de pagamento,
 BR Code "copia e cola" com QR Code, itens da venda e confirmação do
 recebimento pelo operador.
 
-![Venda PIX pendente com QR Code, código copia e cola e itens](docs/screenshots/venda-pix.png)
+![Venda PIX pendente com QR Code, código copia e cola e itens](docs/screenshots/sale-pix.png)
 
 </details>
 
@@ -103,7 +103,7 @@ recebimento pelo operador.
 Indicadores do período, faturamento por dia (balcão e iFood), vendas por hora,
 formas de pagamento, mais vendidos e exportação CSV.
 
-![Relatórios com indicadores, gráficos de faturamento e formas de pagamento](docs/screenshots/relatorios.png)
+![Relatórios com indicadores, gráficos de faturamento e formas de pagamento](docs/screenshots/reports.png)
 
 </details>
 
@@ -112,7 +112,7 @@ formas de pagamento, mais vendidos e exportação CSV.
 
 Agenda por dia de retirada, com sinal, saldo e filtros por status.
 
-![Agenda de encomendas para amanhã com valores, saldo e status](docs/screenshots/encomendas.png)
+![Agenda de encomendas para amanhã com valores, saldo e status](docs/screenshots/preorders.png)
 
 </details>
 
@@ -121,7 +121,7 @@ Agenda por dia de retirada, com sinal, saldo e filtros por status.
 
 Catálogo com busca, preços, saldo de estoque e ações de cadastro, edição e exclusão.
 
-![Catálogo de produtos da padaria, com resumo de estoque e tabela de preços](docs/screenshots/produtos.png)
+![Catálogo de produtos da padaria, com resumo de estoque e tabela de preços](docs/screenshots/products.png)
 
 </details>
 
@@ -139,7 +139,7 @@ Tela de acesso à conta da padaria.
 
 Listagem filtrada por pedidos recebidos, com cliente, total, status e horário.
 
-![Pedidos iFood de demonstração recebidos pelo worker, filtrados pelo status RECEBIDO](docs/screenshots/pedidos.png)
+![Pedidos iFood de demonstração recebidos pelo worker, filtrados pelo status RECEBIDO](docs/screenshots/orders.png)
 
 </details>
 
@@ -148,7 +148,7 @@ Listagem filtrada por pedidos recebidos, com cliente, total, status e horário.
 
 Itens, quantidades, preços, taxa de entrega e ações disponíveis para um pedido confirmado.
 
-![Detalhe de um pedido confirmado, com itens, total e ações de despacho e cancelamento](docs/screenshots/pedido-detalhe.png)
+![Detalhe de um pedido confirmado, com itens, total e ações de despacho e cancelamento](docs/screenshots/order-detail.png)
 
 </details>
 
@@ -157,8 +157,8 @@ Itens, quantidades, preços, taxa de entrega e ações disponíveis para um pedi
 
 Cards de estoque e catálogo adaptados à tela pequena, com rolagem horizontal na tabela.
 
-<a href="docs/screenshots/produtos-mobile.png">
-  <img src="docs/screenshots/produtos-mobile.png" alt="Catálogo de produtos na versão mobile, com cards de estoque e menu recolhido" width="320">
+<a href="docs/screenshots/products-mobile.png">
+  <img src="docs/screenshots/products-mobile.png" alt="Catálogo de produtos na versão mobile, com cards de estoque e menu recolhido" width="320">
 </a>
 
 </details>
@@ -173,17 +173,17 @@ runtime das operações nativas fazem parte desses executáveis.
 
 ```mermaid
 flowchart LR
-    Clojure["Código Clojure<br/>src/padaria"] --> Compiler["clojure-native na imagem Docker<br/>build --jvm-interop"]
-    Compiler --> Web["target/padaria<br/>Servidor web"]
-    Compiler --> Worker["target/padaria-worker<br/>Consumidor Kafka"]
-    Compiler --> Tarefas["target/padaria-tarefas<br/>Outbox, e-mails e rotinas"]
+    Clojure["Código Clojure<br/>src/bakery"] --> Compiler["clojure-native na imagem Docker<br/>build --jvm-interop"]
+    Compiler --> Web["target/bakery<br/>Servidor web"]
+    Compiler --> Worker["target/bakery-worker<br/>Consumidor Kafka"]
+    Compiler --> Jobs["target/bakery-jobs<br/>Outbox, e-mails e rotinas"]
     Compiler --> Sim["target/ifood-sim<br/>Simulador de pedidos"]
     React["React + CSS<br/>frontend/src"] --> Esbuild["esbuild"]
     Esbuild --> Assets["frontend/dist<br/>JS e CSS estáticos"]
     Assets -. "servidos em /assets/" .-> Web
 
     classDef native fill:#e8f4ec,stroke:#175e48,color:#163e31
-    class Compiler,Web,Worker,Tarefas,Sim native
+    class Compiler,Web,Worker,Jobs,Sim native
 ```
 
 O compilador participa do **build**: por padrão, roda num container da imagem
@@ -243,33 +243,33 @@ flowchart TB
         NativeWorker --> JvmWorker
     end
 
-    subgraph TarefasProcess["Processo tarefas"]
-        NativeTarefas["Outbox, lembretes e rotinas diárias<br/>Execução nativa"]
-        JvmTarefas["Ponte JVM sob demanda<br/>JDBC, Kafka e Jakarta Mail"]
-        NativeTarefas --> JvmTarefas
+    subgraph JobsProcess["Processo jobs"]
+        NativeJobs["Outbox, lembretes e rotinas diárias<br/>Execução nativa"]
+        JvmJobs["Ponte JVM sob demanda<br/>JDBC, Kafka e Jakarta Mail"]
+        NativeJobs --> JvmJobs
     end
 
     Browser <-->|"HTTP · 127.0.0.1:8080<br/>HTML, JS, CSS e JSON"| NativeWeb
     JvmWeb -->|"JDBC · mudança + outbox<br/>na mesma transação"| Postgres[(PostgreSQL)]
     JvmWeb -->|"Pedido simulado"| Kafka["Kafka"]
-    Kafka -->|"Consumo de ifood.pedidos"| JvmWorker
+    Kafka -->|"Consumo de ifood.orders"| JvmWorker
     JvmWorker -->|"JDBC · transações"| Postgres
     JvmWorker -->|"RECEBIDO e mensagens inválidas"| Kafka
-    Postgres -->|"Outbox · SKIP LOCKED"| JvmTarefas
-    JvmTarefas -->|"Status, vendas e encomendas"| Kafka
-    JvmTarefas -->|"SMTP"| Mailpit["Mailpit"]
+    Postgres -->|"Outbox · SKIP LOCKED"| JvmJobs
+    JvmJobs -->|"Status, vendas e encomendas"| Kafka
+    JvmJobs -->|"SMTP"| Mailpit["Mailpit"]
 
     classDef native fill:#e8f4ec,stroke:#175e48,color:#163e31
     classDef java fill:#fff4de,stroke:#b7791f,color:#6b4d16
-    class NativeWeb,NativeWorker,NativeTarefas native
-    class JvmWeb,JvmWorker,JvmTarefas java
+    class NativeWeb,NativeWorker,NativeJobs native
+    class JvmWeb,JvmWorker,JvmJobs java
 ```
 
 O worker fica fora do processo HTTP porque o servidor nativo é síncrono e
 single-thread. Isso permite consumir eventos enquanto o painel atende requisições.
 Pelo mesmo motivo, a requisição não fala com o Kafka nem com o SMTP: ela grava
 a mensagem na tabela `outbox`, na mesma transação da mudança, e o
-`padaria-tarefas` faz a entrega.
+`bakery-jobs` faz a entrega.
 
 ### Tecnologias utilizadas
 
@@ -288,7 +288,7 @@ a mensagem na tabela `outbox`, na mesma transação da mudança, e o
 | Dinheiro e datas | `BigDecimal`, `NumberFormat` pt-BR e `java.time` |
 | QR Code | zxing 3.5.4 (`QRCodeWriter`), convertido em caminho SVG |
 | E-mail | Jakarta Mail 2.1 com Eclipse Angus Mail 2.0; Mailpit 1.21 em Docker no desenvolvimento |
-| Esquema | `db/init.sql` e migrações SQL versionadas com Flyway 13.14 (`db/migracoes/`), aplicadas na subida |
+| Esquema | `db/init.sql` e migrações SQL versionadas com Flyway 13.14 (`db/migrations/`), aplicadas na subida |
 | Conexões | Pool HikariCP 7.1 (3 conexões, espera de 2 s; `DB_POOL_MAX`, `DB_POOL_TIMEOUT_MS`), com reconexão após restart do banco |
 | Interface | React 19 + CSS responsivo, compilados em arquivos estáticos com esbuild |
 
@@ -303,7 +303,7 @@ e rode `make deps` para instalar as dependências verificadas em `lib/`.
 
 ## Requisitos
 
-O fluxo `make docker-up`, `make ci` e `make interop-fase0` usa Linux amd64,
+O fluxo `make docker-up`, `make ci` e `make interop-phase0` usa Linux amd64,
 Docker com Compose v2.24.4 ou mais recente e `make`. Node.js, Maven, Java,
 Python, curl e jq usados nesse fluxo vêm das imagens.
 
@@ -316,7 +316,7 @@ Python 3. A ponte localiza a JVM por `JAVA_HOME`.
 O Makefile usa como `CLJN` o script `scripts/clojure-native-docker.sh`, que
 executa o `clojure-native` da imagem publicada pelo projeto do compilador:
 
-- **Imagem.** `docker/compilador.Dockerfile` parte de
+- **Imagem.** `docker/compiler.Dockerfile` parte de
   `ghcr.io/ewertondcsilv/clojure-compiler`, fixada pelo digest da tag
   `edge` para o commit `628676d` da `master`. Esse snapshot inclui as
   correções da ponte JVM registradas em [Unreleased](https://github.com/EwertonDCSilv/clojure-compiler/blob/628676d1fdc6e16285d343c63f9f46adf5784cb5/CHANGELOG.md).
@@ -329,13 +329,13 @@ executa o `clojure-native` da imagem publicada pelo projeto do compilador:
   e o classpath gravado no binário continuam válidos fora do container. O
   projeto fica somente leitura, exceto `target/`.
 - **Atualização.** Para trocar de versão, altere o digest em
-  `docker/compilador.Dockerfile`. A imagem local é etiquetada com o hash
+  `docker/compiler.Dockerfile`. A imagem local é etiquetada com o hash
   desse arquivo, então a próxima compilação a reconstrói, e o Makefile
   recompila os binários.
 
 ```bash
-make compilador                                        # prepara a imagem e mostra a versão
-make CLJN=/caminho/clojure-native build                # usa um binário local, sem Docker
+make compiler                                        # prepara a imagem e mostra a versão
+make CLJN=/path/clojure-native build                # usa um binário local, sem Docker
 docker pull ghcr.io/ewertondcsilv/clojure-compiler:edge  # versão mais recente publicada
 ```
 
@@ -354,7 +354,7 @@ make run         # painel em http://127.0.0.1:8080
 
 Na primeira compilação, o Makefile prepara a imagem do compilador (veja
 [Compilador](#compilador)). Para compilar com um binário local, use
-`make CLJN=/caminho/clojure-native run` e passe o mesmo `CLJN` aos outros
+`make CLJN=/path/clojure-native run` e passe o mesmo `CLJN` aos outros
 comandos que compilam binários.
 
 ### 2. Consumir os pedidos
@@ -370,10 +370,10 @@ make worker
 Em um terceiro terminal:
 
 ```bash
-make tarefas
+make jobs
 ```
 
-O `padaria-tarefas` entrega a outbox ao Kafka e ao SMTP, enfileira os
+O `bakery-jobs` entrega a outbox ao Kafka e ao SMTP, enfileira os
 lembretes de encomenda e roda o alerta de estoque e o resumo do dia. Os
 e-mails enviados aparecem no Mailpit, em **http://127.0.0.1:8025**.
 
@@ -386,8 +386,8 @@ make sim N=5
 ```
 
 Abra **http://127.0.0.1:8080**. Na primeira execução, o servidor aplica as
-migrações pendentes e cria o administrador `admin@padaria.local` com a senha
-`padaria123`. Você pode definir `ADMIN_EMAIL` e `ADMIN_SENHA` antes da criação
+migrações pendentes e cria o administrador `admin@bakery.local` com a senha
+`padaria123`. Você pode definir `ADMIN_EMAIL` e `ADMIN_PASSWORD` antes da criação
 inicial para usar outras credenciais.
 
 Na tela **Pedidos iFood**, o botão **Simular pedido** também publica um evento.
@@ -418,9 +418,9 @@ make docker-down     # para a aplicação e mantém a infraestrutura
 - **Porta.** O servidor HTTP do runtime só escuta em `127.0.0.1`. Dentro do
   container, o web escuta em `127.0.0.1:8081`, e um `socat` iniciado pelo
   ponto de entrada publica a porta 8080. No host, o painel fica em
-  `127.0.0.1:8080`; `WEB_PORTA=8090 make docker-up` escolhe outra porta. O
+  `127.0.0.1:8080`; `WEB_PORT=8090 make docker-up` escolhe outra porta. O
   modo host e o modo container disputam a porta 8080: pare o `make run` antes,
-  ou use `WEB_PORTA`.
+  ou use `WEB_PORT`.
 - **Configuração.** Os serviços usam `postgres:5432`, `kafka:9092` e
   `mailpit:1025` na rede do Compose, com o mesmo banco do modo host. As outras
   variáveis de [Configuração](#configuração) entram pelo `environment` do
@@ -432,26 +432,22 @@ make docker-down     # para a aplicação e mantém a infraestrutura
 - **Encerramento.** No `docker stop`, o web fecha o banco e o produtor Kafka e
   sai com código 0. Worker e tarefas não tratam SIGTERM e saem na hora, com
   código 143. O Kafka mantém o worker parado no grupo até a sessão expirar,
-  em até 45 s ([Limitações](LIMITACOES.md#9-servidor-http-nativo)).
+  em até 45 s ([Limitações](LIMITATIONS.md#9-servidor-http-nativo)).
 
 ### Kafka 4.4 opcional
 
-O Compose complementar `docker-compose.kafka44.yml` seleciona o broker
-4.4.0 e grava os logs em `/var/lib/kafka/data`, num volume Docker externo.
-Use um volume vazio apenas para um ambiente novo. Mantenha o mesmo
-`COMPOSE_FILE` e `KAFKA_DADOS_VOLUME` para subir os serviços, criar os
-tópicos e rodar o smoke.
+O broker grava os logs em `/var/lib/kafka/data`, no volume `kafka-data` do
+Compose. `KAFKA_IMAGE` troca a imagem; mantenha o mesmo valor (num `.env`)
+para subir os serviços, criar os tópicos e rodar o smoke. `make reset`
+apaga esse volume junto com o banco.
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:docker-compose.kafka44.yml
-export KAFKA_DADOS_VOLUME=padaria-kafka44-data
-docker volume create "$KAFKA_DADOS_VOLUME"
+export KAFKA_IMAGE=apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
 make up
 ```
 
 Num ambiente existente, consulte o caminho efetivo com `kafka-log-dirs.sh`.
-O broker 3.9 deste projeto pode gravar em `/tmp/kafka-logs`, fora de um
-volume. Antes de recriá-lo, pare a publicação e o consumo, encerre o broker
+Antes de trocar a imagem, pare a publicação e o consumo, encerre o broker
 e copie o diretório completo, incluindo `meta.properties`, para um backup e
 para o volume de destino. Preserve o proprietário dos arquivos e passe
 `CLUSTER_ID` com o valor salvo em `meta.properties`. Confirme os tópicos,
@@ -470,7 +466,7 @@ SVG são locais; a interface não usa CDN.
 React renderiza todas as telas (painel, caixa, produtos, encomendas, pedidos,
 relatórios, auditoria, usuários e conta) a partir dos dados reais
 entregues pelas mesmas rotas do backend. Requisições com `Accept: application/json`
-recebem `{pagina, usuario, dados}`; o navegador envia os formulários com `fetch`
+recebem `{page, user, data}`; o navegador envia os formulários com `fetch`
 e mantém a sessão no cookie `HttpOnly`. A navegação, busca, criação, edição,
 exclusão e mudanças de status atualizam a tela sem recarregar a página. Os
 papéis, a validação dos campos, as categorias e as ações possíveis de um pedido
@@ -478,7 +474,7 @@ continuam definidos no Clojure. Erros 401, 403, 404 e 422 também têm respostas
 
 O HTML das views existentes é mantido como alternativa para acesso sem JavaScript.
 A aplicação React não reaproveita nem injeta esse HTML: as telas são componentes
-em `frontend/src/` (`pages.jsx`, `caixa.jsx`, `encomendas.jsx`, `gestao.jsx` e os
+em `frontend/src/` (`pages.jsx`, `register.jsx`, `preorders.jsx`, `management.jsx` e os
 componentes comuns de `ui.jsx`). Não há um segundo servidor ou configuração de CORS.
 Os gráficos dos relatórios são barras em CSS, com legenda, dica ao passar o
 mouse e a tabela equivalente em "Ver tabela".
@@ -489,25 +485,26 @@ rode `make frontend-dev` junto com `make run` e atualize o navegador após edita
 ## Testes
 
 ```bash
-make test           # testes Clojure compilados + testes do front (transporte JSON e valores)
-make cache-test     # Redis + PostgreSQL: TTL, updates, commits fora de ordem, rollback e locks
+make test           # unitários Clojure (test/unit) + testes do front (transporte JSON e valores)
+make e2e-test       # e2e com PostgreSQL e Redis reais (test/e2e): TTL, commits fora de ordem,
+                    # rollback, locks e seleção da venda; `target/e2e-test cache` roda uma suíte
 make cache-http-smoke # duas instâncias web: cache compartilhado e venda versus fechamento (Python 3)
 make smoke          # HTTP, JSON, permissões, CRUD, caixa, PIX, promoções, CPF, lojas e
                     # terminais, estoque, encomendas, relatórios, /ready, /metrics,
                     # bloqueio de login, Kafka, worker, outbox, e-mail (Mailpit) e banco
-make check          # test + cache-test + cache-http-smoke + smoke
+make check          # test + e2e-test + cache-http-smoke + smoke
 make ci             # build e testes em containers com infraestrutura descartável
 make docker-smoke   # apenas o smoke nessa mesma stack isolada
 make docker-cache-http-smoke # cache e concorrência entre duas instâncias em containers
-make resiliencia    # carga HTTP, escala e falhas em uma stack descartável (Docker + Python 3 + wrk)
+make resilience    # carga HTTP, escala e falhas em uma stack descartável (Docker + Python 3 + wrk)
 make keepalive      # keep-alive vs close, reuso do socket, CPU, RAM e vendas
 make interop-probes # sondas da ponte JVM; relatório em target/interop/relatorio.txt
-make interop-fase0  # sondas HikariCP, Flyway, Micrometer e OpenTelemetry em containers
+make interop-phase0  # sondas HikariCP, Flyway, Micrometer e OpenTelemetry em containers
 ```
 
 `make test` dispensa PostgreSQL e Kafka, mas usa a JVM do host nas chamadas Java.
 `make smoke` exige os serviços de `make up` e inicia seu próprio worker e seu
-próprio `padaria-tarefas`. O worker usa um grupo Kafka exclusivo do smoke
+próprio `bakery-jobs`. O worker usa um grupo Kafka exclusivo do smoke
 (`SMOKE_KAFKA_GROUP` permite defini-lo). O smoke também exige `jq`.
 
 `make ci` sobe PostgreSQL, Redis, Kafka e Mailpit em um projeto Compose
@@ -516,13 +513,13 @@ as integrações JDBC e Redis e os dois smokes HTTP em containers. O projeto
 não publica portas e usa banco e tópicos próprios. Para validar só um
 smoke, use `make docker-smoke` ou `make docker-cache-http-smoke`.
 
-`make interop-fase0` compila e executa quatro sondas em uma imagem de teste,
+`make interop-phase0` compila e executa quatro sondas em uma imagem de teste,
 com um PostgreSQL descartável e um receptor OTLP HTTP em loopback dentro
-do container. O POM e o lock em `interop/probes/fase0/` mantêm os jars das
-sondas fora da aplicação. `make interop-fase0-lock` atualiza esse lock.
+do container. O POM e o lock em `interop/probes/phase0/` mantêm os jars das
+sondas fora da aplicação. `make interop-phase0-lock` atualiza esse lock.
 
 As medições de vazão, latência, escala e falhas estão em
-[Capacidade e resiliência HTTP](docs/capacidade.md), com resultados e limites
+[Capacidade e resiliência HTTP](docs/capacity.md), com resultados e limites
 do ambiente de teste.
 
 A imagem v0.0.4 já oferece keep-alive HTTP/1.1 por padrão. O
@@ -530,7 +527,7 @@ A imagem v0.0.4 já oferece keep-alive HTTP/1.1 por padrão. O
 socket e mede explicitamente `Connection: keep-alive` e `Connection: close`.
 
 Web, worker e tarefas escrevem em stdout uma linha JSON por evento
-(`padaria.log`), com `timestamp` UTC, `servico` e `evento`. O web registra
+(`bakery.observability.log`), com `timestamp` UTC, `service` e `event`. O web registra
 cada resposta com `trace_id`, status, método, caminho sem query string e
 duração do handler. Se o cliente envia um `traceparent` W3C válido, o log
 reutiliza o ID do trace. Toda resposta HTTP processada pelo handler devolve o
@@ -539,15 +536,15 @@ nem endereços de e-mail.
 
 O contexto W3C segue o caminho assíncrono mesmo sem SDK: cada mensagem da
 outbox guarda o `traceparent` da requisição que a criou (coluna
-`outbox.traceparent`, migração 6). O `padaria-tarefas` continua esse trace
-ao entregar (evento `outbox.entregue` com o mesmo `trace_id`) e envia o
+`outbox.traceparent`, migração 6). O `bakery-jobs` continua esse trace
+ao entregar (evento `outbox.delivered` com o mesmo `trace_id`) e envia o
 `traceparent` como header da mensagem Kafka. O worker registra o `trace_id`
 dos registros que chegam com o header.
 
 ### Observabilidade em Docker
 
 `make obs-up` sobe a aplicação com o perfil `obs`. O Grafana abre em
-`http://127.0.0.1:3000`; use `GRAFANA_PORTA` para escolher outra porta.
+`http://127.0.0.1:3000`; use `GRAFANA_PORT` para escolher outra porta.
 O web envia spans HTTP e JDBC por OTLP HTTP ao Collector, e o tarefas envia
 o span `outbox kafka <tópico>` (PRODUCER) do relay, filho do span HTTP que
 gravou a mensagem. No Grafana,
@@ -557,8 +554,8 @@ desenvolvimento usa o Grafana LGTM com dados persistidos em volume.
 
 `make obs-smoke` roda em uma stack Docker isolada e consulta o Tempo para
 conferir, no trace de uma venda, o span HTTP, o span JDBC filho e o span do
-relay da outbox emitido pelo `padaria-tarefas`. A stack padrão
-mantém o SDK desativado até que `PADARIA_OTLP_URL` receba a URL completa
+relay da outbox emitido pelo `bakery-jobs`. A stack padrão
+mantém o SDK desativado até que `BAKERY_OTLP_URL` receba a URL completa
 do endpoint `/v1/traces`.
 
 ## Configuração
@@ -572,36 +569,51 @@ Variáveis de ambiente e valores padrão:
 | Variável | Padrão |
 |---|---|
 | `PORT` | `8080` |
-| `DB_URL` | `jdbc:postgresql://127.0.0.1:5544/padaria` |
-| `DB_USER` / `DB_PASSWORD` | `padaria` |
+| `DB_URL` | `jdbc:postgresql://127.0.0.1:5544/bakery` |
+| `DB_USER` / `DB_PASSWORD` | `bakery` |
 | `DB_POOL_MAX` / `DB_POOL_TIMEOUT_MS` | `3` / `2000` (pool HikariCP; espera máxima por conexão) |
-| `DB_MIGRACOES` | `db/migracoes` (diretório das migrações Flyway, relativo ao diretório de trabalho) |
+| `DB_MIGRATIONS` | `db/migrations` (diretório das migrações Flyway, relativo ao diretório de trabalho) |
 | `REDIS_URL` | `redis://127.0.0.1:6380/0` (no Compose: `redis://redis:6379/0`) |
-| `CACHE_ATIVO` / `CACHE_PREFIXO` | `true` / `padaria:v4`; `false` desliga o cache |
+| `CACHE_ENABLED` / `CACHE_PREFIX` | `true` / `bakery:v4`; `false` desliga o cache |
 | `KAFKA_BOOTSTRAP` | `127.0.0.1:9094` |
-| `KAFKA_GROUP` | `padaria-worker` (o smoke escolhe um grupo próprio) |
-| `ADMIN_EMAIL` / `ADMIN_SENHA` | `admin@padaria.local` / `padaria123` |
-| `WORKER_MAX_CICLOS` | sem limite (o worker encerra após n polls de 1 s) |
-| `PIX_CHAVE` / `PIX_NOME` / `PIX_CIDADE` | `pix@padaria.local` / `Padaria Randon` / `Sao Paulo` |
+| `KAFKA_GROUP` | `bakery-worker` (o smoke escolhe um grupo próprio) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@bakery.local` / `padaria123` |
+| `WORKER_MAX_CYCLES` | sem limite (o worker encerra após n polls de 1 s) |
+| `PIX_KEY` / `PIX_NAME` / `PIX_CITY` | `pix@bakery.local` / `Bakery Randon` / `Sao Paulo` |
 | `SMTP_HOST` / `SMTP_PORT` | `127.0.0.1` / `1025` (Mailpit) |
-| `EMAIL_REMETENTE` | `padaria@padaria.local` |
-| `GERENTE_EMAIL` | `gerente@padaria.local` (fechamento de caixa, alerta de estoque e resumo do dia) |
-| `TAREFAS_INTERVALO_S` | `5` (segundos entre ciclos do `padaria-tarefas`) |
-| `TAREFAS_MAX_CICLOS` | sem limite (encerra após n ciclos) |
-| `TAREFAS_DIARIAS` | ligadas; `nao` desliga o alerta de estoque e o resumo |
-| `ALERTA_ESTOQUE_HORA` / `RESUMO_HORA` | `7` / `21` (hora local a partir da qual cada tarefa diária roda) |
+| `EMAIL_SENDER` | `bakery@bakery.local` |
+| `MANAGER_EMAIL` | `manager@bakery.local` (fechamento de caixa, alerta de estoque e resumo do dia) |
+| `JOBS_INTERVAL_S` | `5` (segundos entre ciclos do `bakery-jobs`) |
+| `JOBS_MAX_CYCLES` | sem limite (encerra após n ciclos) |
+| `DAILY_JOBS` | ligadas; `false` desliga o alerta de estoque e o resumo |
+| `STOCK_ALERT_HOUR` / `SUMMARY_HOUR` | `7` / `21` (hora local a partir da qual cada tarefa diária roda) |
 
 Ao rodar os binários fora do `make`, exporte `LC_NUMERIC=C.UTF-8`. O motivo
-está em [LIMITACOES.md](LIMITACOES.md#7-locale).
+está em [LIMITATIONS.md](LIMITATIONS.md#7-locale).
 
 ## Operação do dia
 
 ### Lojas e terminais
 
-- **Rede.** O admin cadastra lojas (nome, CNPJ opcional e cidade) em
-  `/lojas`. O CNPJ é conferido pelo Caelum Stella e guardado só com dígitos.
+- **Rede.** O admin cadastra lojas em `/stores`: nome, CNPJ opcional,
+  cidade, região, endereço, fuso horário e horário de funcionamento. O CNPJ
+  é conferido pelo Caelum Stella e guardado só com dígitos. Uma região
+  digitada pela primeira vez é criada na hora; sem região, a loja fica em
+  "Sem região". O fuso vem de uma lista dos fusos do Brasil e define o "hoje"
+  das vendas da loja no painel.
   A migração 5 cria a loja "Matriz" com o terminal "Caixa 1" e liga a ela os
-  caixas e as vendas que já existiam.
+  caixas e as vendas que já existiam. A Matriz é a loja de menor id.
+- **Estoque por loja.** Cada produto tem um saldo em cada loja
+  (`store_stock`). Gatilhos no banco criam o saldo 0 quando nasce um
+  produto ou uma loja. A sessão trabalha na loja do terminal escolhido, ou
+  na Matriz sem terminal: a lista de produtos, o lançamento manual, a edição
+  e o livro mostram e mudam o estoque dessa loja. A venda baixa o estoque da
+  loja do caixa, e o estorno devolve à loja de onde saiu. A página do produto
+  mostra o saldo em cada loja. O painel do atendente lista o estoque baixo
+  da sua loja; o do admin, o da rede inteira, com o nome da loja. Entram só
+  os produtos que a loja trabalha (com algum movimento nela), para que uma
+  loja recém-aberta, com saldo 0 de tudo, não encha a lista. A migração
+  8 move o saldo antigo de `products.stock` para a Matriz.
 - **Terminal.** Cada terminal é um caixa físico. O PDV guarda o terminal
   escolhido na sessão; com um único terminal ativo na rede, a escolha é
   automática. "Trocar terminal" no PDV volta à escolha.
@@ -620,7 +632,7 @@ está em [LIMITACOES.md](LIMITACOES.md#7-locale).
   cupom. O servidor recalcula tudo ao registrar a venda: cada item recebe a
   promoção vigente de maior desconto, sem acumular. O desconto manual incide
   sobre o valor já com promoções. Item, promoção e desconto ficam gravados na
-  venda e no evento `VENDA_REGISTRADA`.
+  venda e no evento `SALE_RECORDED`.
 - **CPF.** O campo é opcional; um CPF inválido devolve 422. A venda guarda os
   11 dígitos, e a tela e o JSON mostram só `***.982.247-**`. O evento informa
   apenas que houve CPF na nota.
@@ -645,20 +657,20 @@ está em [LIMITACOES.md](LIMITACOES.md#7-locale).
   dinheiro e os suprimentos, menos as sangrias. O operador informa o valor
   contado, o sistema registra a diferença e envia o resumo por e-mail ao
   gerente.
-- **Eventos.** `VENDA_REGISTRADA`, `VENDA_PAGA` e `VENDA_CANCELADA` vão para
-  `padaria.vendas` pela outbox.
+- **Eventos.** `SALE_RECORDED`, `SALE_PAID` e `SALE_CANCELLED` vão para
+  `bakery.sales` pela outbox.
 
 ### Encomendas
 
 ```mermaid
 stateDiagram-v2
     [*] --> AGENDADA: Registrar com sinal
-    AGENDADA --> EM_PRODUCAO: Iniciar produção
+    AGENDADA --> IN_PRODUCTION: Iniciar produção
     AGENDADA --> PRONTA: Marcar pronta
-    EM_PRODUCAO --> PRONTA: Marcar pronta
+    IN_PRODUCTION --> PRONTA: Marcar pronta
     PRONTA --> ENTREGUE: Entregar ao cliente
     AGENDADA --> CANCELADA: Cancelar
-    EM_PRODUCAO --> CANCELADA: Cancelar
+    IN_PRODUCTION --> CANCELADA: Cancelar
     PRONTA --> CANCELADA: Cancelar
     ENTREGUE --> [*]
     CANCELADA --> [*]
@@ -668,17 +680,17 @@ stateDiagram-v2
   passaram do horário.
 - Quando o cliente informa e-mail, ele recebe a confirmação, o lembrete nas
   24 h antes da retirada e os avisos de encomenda pronta ou cancelada.
-- Cada criação e mudança de status vai para `padaria.encomendas` pela outbox.
+- Cada criação e mudança de status vai para `bakery.preorders` pela outbox.
 
 ### Outbox e tarefas
 
 - **Gravação.** Toda mensagem para fora (evento Kafka ou e-mail) é gravada
   na tabela `outbox`, na mesma transação da mudança que a originou.
-- **Entrega.** A cada ciclo (5 s por padrão), o `padaria-tarefas` reserva
+- **Entrega.** A cada ciclo (5 s por padrão), o `bakery-jobs` reserva
   um lote com `FOR UPDATE SKIP LOCKED`, envia e marca cada mensagem como
   enviada. Uma falha agenda nova tentativa em 2^n s, no máximo a cada 5 min.
   O painel mostra as pendentes, as que estão com erro e as enviadas no dia.
-- **Rotinas diárias.** Uma vez por dia, registradas em `tarefas_execucoes`:
+- **Rotinas diárias.** Uma vez por dia, registradas em `job_runs`:
   o alerta de estoque abaixo do mínimo, a partir das 7 h, e o resumo do dia
   para o gerente, a partir das 21 h. O admin também pode enviar o resumo pela
   tela de relatórios.
@@ -686,16 +698,23 @@ stateDiagram-v2
 ### Esquema e auditoria
 
 - **Esquema.** `db/init.sql` cria as tabelas iniciais num volume novo. As
-  migrações `db/migracoes/V<n>__<descricao>.sql` são aplicadas pelo Flyway na
-  subida do web e do `padaria-tarefas`, cada uma numa transação e com o lock
+  migrações `db/migrations/V<n>__<description>.sql` são aplicadas pelo Flyway na
+  subida do web e do `bakery-jobs`, cada uma numa transação e com o lock
   do próprio Flyway. As versões ficam em `flyway_schema_history`; uma
   migração aplicada nunca é editada (o checksum muda e a subida falha).
   Ao adotar o Flyway, um banco que já tinha `schema_migracoes` (V1–V5 do
   mecanismo anterior) recebe baseline na maior versão registrada ali; um
-  banco novo recebe baseline 0 e aplica V1 em diante. Ao criar uma versão,
-  atualize `padaria.db.migracoes/versao-atual`: `/ready` compara o banco com
+  banco novo recebe baseline 0 e aplica V1 em diante.
+- **Nomes em inglês.** `db/init.sql` e V1–V8 criam o esquema com nomes em
+  português e ficam como foram aplicados. A V9 renomeia tabelas, colunas,
+  índices, constraints, sequências, funções e triggers para inglês e traduz
+  os valores de domínio (status, formas de pagamento, tipos de movimento,
+  papéis, ações de auditoria, tópicos da outbox). Os arquivos V1–V8 também
+  trocaram de nome; `apply!` atualiza as descrições antigas em
+  `flyway_schema_history` antes de migrar, porque o Flyway as compara. Ao criar uma versão,
+  atualize `bakery.db.migrations/current-version`: `/ready` compara o banco com
   ela e o teste unitário confere os arquivos.
-- **Auditoria.** A tabela `auditoria` registra:
+- **Auditoria.** A tabela `audit` registra:
   - login, falha de login, bloqueio por tentativas e logout;
   - lojas, terminais (criação e desativação) e promoções (criação, ativação);
   - criação, exclusão e troca de senha de usuários;
@@ -716,16 +735,16 @@ sequenceDiagram
     participant W as Worker nativo + JVM
     participant DB as PostgreSQL
 
-    S->>K: PLACED em ifood.pedidos
+    S->>K: PLACED em ifood.orders
     K->>W: Lote de eventos via poll
     W->>W: Validar JSON, itens e totais
     alt Mensagem inválida
-        W->>K: Erros e mensagem original em ifood.pedidos.dlq
+        W->>K: Erros e mensagem original em ifood.orders.dlq
     else Mensagem válida
         W->>DB: Transação de pedido, itens e estoque
         alt Pedido novo
             DB-->>W: Identificador do pedido
-            W->>K: RECEBIDO em padaria.pedidos.status
+            W->>K: RECEBIDO em bakery.orders.status
         else ifood_id já registrado
             DB-->>W: Duplicata ignorada
         end
@@ -735,20 +754,21 @@ sequenceDiagram
 ```
 
 - **Recebimento.** O worker é um processo separado, porque o servidor HTTP é
-  single-thread e a ponte não aceita callbacks. Ele lê `ifood.pedidos`, valida
+  single-thread e a ponte não aceita callbacks. Ele lê `ifood.orders`, valida
   o evento e recalcula os totais com `BigDecimal`. Um total divergente é
   rejeitado. O pedido, os itens e a baixa de estoque são gravados numa única
-  transação.
+  transação. Por enquanto o iFood está ligado à Matriz: o pedido é dela e
+  baixa o estoque dela.
 - **Idempotência.** `ifood_id` é `UNIQUE`, então reprocessar o tópico desde o
   início não duplica pedidos.
 - **Mensagens inválidas.** JSON malformado ou evento incompleto vai para
-  `ifood.pedidos.dlq`, com os erros e a mensagem original.
+  `ifood.orders.dlq`, com os erros e a mensagem original.
 - **Status.** RECEBIDO → CONFIRMADO → DESPACHADO → ENTREGUE. O cancelamento é
   permitido em RECEBIDO ou CONFIRMADO e devolve o estoque. O `UPDATE` exige o
   status anterior (controle otimista); um clique concorrente vira "conflito".
   Cada mudança grava `{"orderId","status","at"}` na outbox, na mesma
-  transação do `UPDATE`, e o `padaria-tarefas` publica em
-  `padaria.pedidos.status`.
+  transação do `UPDATE`, e o `bakery-jobs` publica em
+  `bakery.orders.status`.
 
 ### Estados de um pedido
 
@@ -767,17 +787,17 @@ stateDiagram-v2
 Uma falha de banco ou de publicação pelo worker interrompe o processamento
 sem confirmar o lote. No reprocessamento, a chave única evita uma segunda
 gravação do mesmo pedido. A entrega de eventos de status tem limitações
-próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplicação-escopo-não-do-compilador).
+próprias, descritas em [LIMITATIONS.md](LIMITATIONS.md#10-limitações-da-aplicação-escopo-não-do-compilador).
 
 ## Usuários e acesso
 
 | Papel | Pode |
 |---|---|
-| `atendente` | Ver o painel; operar o caixa (abrir, vender, confirmar PIX, cancelar PIX pendente, lançar sangria e suprimento e fechar); listar, criar e editar produtos e lançar movimentos de estoque; criar e acompanhar encomendas; ver, simular e mudar o status de pedidos; trocar a própria senha |
+| `clerk` | Ver o painel; operar o caixa (abrir, vender, confirmar PIX, cancelar PIX pendente, lançar sangria e suprimento e fechar); listar, criar e editar produtos e lançar movimentos de estoque; criar e acompanhar encomendas; ver, simular e mudar o status de pedidos; trocar a própria senha |
 | `admin` | Tudo o que o atendente pode, mais cancelar venda paga, ver relatórios, exportar CSV, enviar o resumo do dia, consultar a auditoria, excluir produtos e criar ou excluir usuários |
 
 - **Sessão.** É um token aleatório de 32 bytes (hex), guardado na tabela
-  `sessoes` com validade de 8 h, junto com o terminal escolhido no PDV. O cookie `padaria_sessao` é `HttpOnly`,
+  `sessions` com validade de 8 h, junto com o terminal escolhido no PDV. O cookie `bakery_session` é `HttpOnly`,
   `SameSite=Lax`.
 - **CSRF.** Todo POST de rota autenticada exige o token anti-CSRF da sessão,
   no campo `_csrf` ou no header `X-CSRF-Token`; sem ele, 403. O token é o
@@ -786,13 +806,13 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
   usuário logado devolve o token em `X-CSRF-Token` (o React o reenvia), e os
   formulários POST do HTML recebem o campo oculto depois do cache HTTP.
 - **Senhas.** São guardadas como
-  `pbkdf2-sha256$120000$sal$hash`. A comparação é em tempo constante, e
+  `pbkdf2-sha256$120000$salt$hash`. A comparação é em tempo constante, e
   quando o e-mail não existe o hash é calculado mesmo assim, para não revelar
   isso pelo tempo de resposta.
 - **Tentativas.** Após 5 senhas erradas para o mesmo e-mail em 15 min, o login
   responde 429 sem calcular o PBKDF2, e o bloqueio fica na auditoria. Um login
   certo zera a contagem do e-mail. Atrás de um proxy confiável
-  (`PADARIA_CONFIAR_PROXY=true`, ligado no Compose, onde o nginx sobrescreve
+  (`BAKERY_TRUST_PROXY=true`, ligado no Compose, onde o nginx sobrescreve
   `X-Real-IP`), 20 senhas erradas do mesmo IP em 15 min, para qualquer
   e-mail, também bloqueiam aquele IP. Sem proxy confiável o header é
   ignorado, porque qualquer cliente poderia forjá-lo.
@@ -807,118 +827,128 @@ próprias, descritas em [LIMITACOES.md](LIMITACOES.md#10-limitações-da-aplica�
 | GET | `/health` | público | liveness: `ok` enquanto o processo atende, sem consultar o banco |
 | GET | `/ready` | público | JSON com banco, versão do esquema e outbox; 503 se o banco cai ou falta migração |
 | GET | `/metrics` | público | métricas no formato de texto do Prometheus |
-| GET | `/` | público | redireciona para `/painel` |
+| GET | `/` | público | redireciona para `/dashboard` |
 | GET/POST | `/login` | público | formulário e autenticação |
 | POST | `/logout` | público | encerra a sessão |
-| GET | `/painel` | logado | resumo do dia |
-| GET | `/conta` | logado | dados da conta |
-| POST | `/conta/senha` | logado | troca de senha (confere a atual) |
-| GET | `/caixa` | logado | PDV com o caixa aberto do terminal, ou formulário de abertura (sem terminal: 303 para a escolha) |
-| GET/POST | `/caixa/terminal` | logado | escolha do terminal da sessão (`terminal_id`) |
-| POST | `/caixa/abrir` | logado | abre o caixa (`fundo`) |
-| POST | `/caixa/vendas` | logado | registra uma venda (`q_<id>`, `desconto`, `forma`, `recebido`, `cpf`; 422 com erros) |
-| GET | `/caixa/vendas/:id` | logado | detalhe da venda, com PIX quando pendente |
-| POST | `/caixa/vendas/:id/pix` | logado | confirma o recebimento do PIX |
-| POST | `/caixa/vendas/:id/cancelar` | logado | cancela (PIX pendente: atendente; paga: admin) |
-| POST | `/caixa/movimentos` | logado | sangria ou suprimento (`tipo`, `valor`, `motivo`) |
-| GET | `/caixa/fechamento` | logado | conferência antes de fechar |
-| POST | `/caixa/fechar` | logado | fecha com o valor contado |
-| GET | `/caixa/:id` | logado | resumo de um caixa fechado |
-| GET | `/encomendas?status=` | logado | agenda por dia ou lista por status |
-| GET | `/encomendas/nova` | logado | formulário de encomenda |
-| POST | `/encomendas` | logado | registra (422 com erros) |
-| GET | `/encomendas/:id` | logado | detalhe com ações |
-| POST | `/encomendas/:id/status` | logado | `acao=produzir\|pronta\|entregar\|cancelar&de=STATUS` |
-| GET | `/produtos?q=` | logado | lista com busca |
-| GET | `/produtos/novo` | logado | formulário de criação |
-| POST | `/produtos` | logado | criação (422 com erros) |
-| GET | `/produtos/:id`, `/produtos/:id/editar` | logado | detalhe e edição |
-| POST | `/produtos/:id` | logado | atualiza |
-| POST | `/produtos/:id/excluir` | admin | exclui |
-| POST | `/produtos/:id/estoque` | logado | lança entrada, perda ou ajuste no livro de estoque |
-| GET | `/pedidos?status=` | logado | painel com filtro e contagem por status |
-| POST | `/pedidos/simular` | logado | publica um pedido de teste no Kafka |
-| GET | `/pedidos/:id` | logado | detalhe com itens e ações |
-| POST | `/pedidos/:id/status` | logado | `acao=confirmar\|despachar\|entregar\|cancelar&de=STATUS` |
-| GET/POST | `/lojas` | admin | lojas com terminais; cadastro de loja (422 com erros) |
-| POST | `/lojas/:id/terminais` | admin | adiciona um terminal (`nome`) |
-| POST | `/terminais/:id/desativar` | admin | desativa um terminal sem caixa aberto |
-| GET/POST | `/promocoes` | admin | promoções com regra e vigência; cadastro (422 com erros) |
-| POST | `/promocoes/:id/alternar` | admin | ativa ou desativa |
-| GET | `/usuarios` | admin | lista de usuários |
-| GET | `/usuarios/novo` | admin | formulário de criação |
-| POST | `/usuarios` | admin | criação (422 com erros) |
-| POST | `/usuarios/:id/excluir` | admin | exclui (não permite excluir a si mesmo) |
-| GET | `/relatorios?de=&ate=` | admin | relatório do período (padrão: últimos 7 dias; máximo 366) |
-| GET | `/relatorios/vendas.csv?de=&ate=` | admin | vendas do período em CSV (`;`, para planilhas pt-BR) |
-| POST | `/relatorios/resumo` | admin | enfileira o resumo de hoje por e-mail ao gerente |
-| GET | `/auditoria?acao=&usuario=` | admin | trilha de auditoria (últimos 200 registros) |
+| GET | `/dashboard` | logado | resumo do dia |
+| GET | `/account` | logado | dados da conta |
+| POST | `/account/password` | logado | troca de senha (confere a atual) |
+| GET | `/register` | logado | PDV com o caixa aberto do terminal, ou formulário de abertura (sem terminal: 303 para a escolha) |
+| GET/POST | `/register/terminal` | logado | escolha do terminal da sessão (`terminal_id`) |
+| POST | `/register/open` | logado | abre o caixa (`cash_float`) |
+| POST | `/register/sales` | logado | registra uma venda (`q_<id>`, `discount`, `method`, `received`, `cpf`; 422 com erros) |
+| GET | `/register/sales/:id` | logado | detalhe da venda, com PIX quando pendente |
+| POST | `/register/sales/:id/pix` | logado | confirma o recebimento do PIX |
+| POST | `/register/sales/:id/cancel` | logado | cancela (PIX pendente: atendente; paga: admin) |
+| POST | `/register/movements` | logado | sangria ou suprimento (`kind`, `value`, `reason`) |
+| GET | `/register/closing` | logado | conferência antes de fechar |
+| POST | `/register/close` | logado | fecha com o valor contado |
+| GET | `/register/:id` | logado | resumo de um caixa fechado |
+| GET | `/preorders?status=` | logado | agenda por dia ou lista por status |
+| GET | `/preorders/new` | logado | formulário de encomenda |
+| POST | `/preorders` | logado | registra (422 com erros) |
+| GET | `/preorders/:id` | logado | detalhe com ações |
+| POST | `/preorders/:id/status` | logado | `action=produce\|ready\|deliver\|cancel&from=STATUS` |
+| GET | `/products?q=` | logado | lista com busca |
+| GET | `/products/new` | logado | formulário de criação |
+| POST | `/products` | logado | criação (422 com erros) |
+| GET | `/products/:id`, `/products/:id/edit` | logado | detalhe e edição |
+| POST | `/products/:id` | logado | atualiza |
+| POST | `/products/:id/delete` | admin | exclui |
+| POST | `/products/:id/stock` | logado | lança entrada, perda ou ajuste no livro de estoque |
+| GET | `/orders?status=` | logado | painel com filtro e contagem por status |
+| POST | `/orders/simulate` | logado | publica um pedido de teste no Kafka |
+| GET | `/orders/:id` | logado | detalhe com itens e ações |
+| POST | `/orders/:id/status` | logado | `action=confirm\|dispatch\|deliver\|cancel&from=STATUS` |
+| GET/POST | `/stores` | admin | lojas com terminais; cadastro de loja (422 com erros) |
+| POST | `/stores/:id/terminals` | admin | adiciona um terminal (`name`) |
+| POST | `/terminals/:id/deactivate` | admin | desativa um terminal sem caixa aberto |
+| GET/POST | `/promotions` | admin | promoções com regra e vigência; cadastro (422 com erros) |
+| POST | `/promotions/:id/toggle` | admin | ativa ou desativa |
+| GET | `/users` | admin | lista de usuários |
+| GET | `/users/new` | admin | formulário de criação |
+| POST | `/users` | admin | criação (422 com erros) |
+| POST | `/users/:id/delete` | admin | exclui (não permite excluir a si mesmo) |
+| GET | `/reports?from=&to=` | admin | relatório do período (padrão: últimos 7 dias; máximo 366) |
+| GET | `/reports/sales.csv?from=&to=` | admin | vendas do período em CSV (`;`, para planilhas pt-BR) |
+| POST | `/reports/summary` | admin | enfileira o resumo de hoje por e-mail ao gerente |
+| GET | `/audit?action=&user=` | admin | trilha de auditoria (últimos 200 registros) |
 
 Exemplo com `curl`:
 
 ```bash
-curl -s -c /tmp/padaria.cookies -o /dev/null -w '%{http_code}\n' \
-  --data-urlencode email=admin@padaria.local --data-urlencode senha=padaria123 \
+curl -s -c /tmp/bakery.cookies -o /dev/null -w '%{http_code}\n' \
+  --data-urlencode email=admin@bakery.local --data-urlencode password=padaria123 \
   http://127.0.0.1:8080/login
-curl -s -b /tmp/padaria.cookies -X POST -o /dev/null -w '%{redirect_url}\n' \
-  http://127.0.0.1:8080/pedidos/simular
-curl -s -b /tmp/padaria.cookies http://127.0.0.1:8080/pedidos | grep -o 'tag [A-Z]*' | sort | uniq -c
+curl -s -b /tmp/bakery.cookies -X POST -o /dev/null -w '%{redirect_url}\n' \
+  http://127.0.0.1:8080/orders/simulate
+curl -s -b /tmp/bakery.cookies http://127.0.0.1:8080/orders | grep -o 'tag [A-Z]*' | sort | uniq -c
 ```
 
 ## Estrutura
 
 ```text
-src/padaria/
+src/bakery/
   main.clj                 binário web: config, migrações, admin inicial, servidor
   worker.clj               binário worker: consumidor Kafka -> banco
-  tarefas.clj              binário tarefas: outbox -> Kafka/SMTP, lembretes, rotinas diárias
+  jobs.clj                 binário jobs: outbox -> Kafka/SMTP, lembretes, rotinas diárias
   ifood_sim.clj            binário simulador: publica pedidos (ou um inválido)
-  config.clj               variáveis de ambiente
-  routes.clj               rotas com nível de acesso, sessão por cookie, /ready e /metrics
-  metricas.clj             contadores e histograma no formato de texto do Prometheus
-  documentos.clj           CPF e CNPJ (Caelum Stella), formatação e máscara
-  http/                    servidor nativo, roteador, requisição/cookies, respostas
-  controller/              produtos, usuarios, pedidos, caixa, encomendas, lojas, promocoes e gestao
-  model/                   regras puras: produto, usuario, pedido, venda (multimétodo de
-                           pagamento), promocao, loja, encomenda (estados e avisos) e
-                           relatorio (períodos, CSV)
+  http/                    servidor nativo, roteador, requisição/cookies, respostas, cache HTTP
+  http/routes.clj          rotas com nível de acesso, sessão por cookie, /ready e /metrics
+  controller/              HTTP: lê form e sessão, chama o service, escolhe view ou redirect
+                           (products, users, orders, register, preorders, stores, promotions, management)
+  services/                regras de negócio e transações (dados, outbox e auditoria juntos):
+                           register, sales, products, preorders, orders, stores, promotions,
+                           users (login e senha), dashboard, reports e ifood (processamento
+                           dos pedidos, evento simulado e DLQ)
+  model/                   regras puras: product, user, order, sale (multimétodo de
+                           pagamento), promotion, store, preorder (estados e avisos) e
+                           report (períodos, CSV)
   repository/              SQL de produtos, usuários, pedidos, estoque (livro), caixa,
                            vendas, lojas, promoções, encomendas, outbox, auditoria e relatórios
   view/                    HTML sem JavaScript, com componentes comuns
   db/postgres.clj          adaptador JDBC sobre pool HikariCP: linhas viram mapas, transações, SQLState
-  db/migracoes.clj         Flyway: baseline sobre schema_migracoes e versão esperada
-  kafka.clj                produtor e consumidor (Properties, poll, commitSync)
-  eventos.clj              produtor preguiçoso compartilhado pelo processo
-  ifood.clj                tópicos, evento simulado, processamento e DLQ
-  json.clj                 Jackson: leitura streaming e escrita por JsonNode
-  seguranca.clj            PBKDF2, tokens, comparação em tempo constante
-  dinheiro.clj             contas com BigDecimal sobre strings decimais
-  pix.clj                  BR Code do PIX (EMV) e CRC16 em Clojure
-  qrcode.clj               QR Code com zxing, convertido em caminho SVG
-  email.clj                SMTP com Jakarta Mail
-  relatorios.clj           consultas do período e resumo do dia
-  cache.clj                cache Redis via Jedis, TTL, fallback e contadores
-  formato.clj              moeda pt-BR e datas no fuso de São Paulo
+  db/migrations.clj        Flyway: baseline sobre o mecanismo anterior e versão esperada
+  infra/                   integrações externas do processo:
+    config.clj             variáveis de ambiente
+    cache.clj              cache Redis via Jedis, TTL, fallback e contadores
+    kafka.clj              produtor e consumidor (Properties, poll, commitSync)
+    events.clj             produtor preguiçoso compartilhado pelo processo
+    email.clj              SMTP com Jakarta Mail
+  observability/           log JSON (log.clj), trace W3C (trace.clj) e métricas no
+                           formato de texto do Prometheus (metrics.clj)
+  util/                    funções puras de apoio:
+    money.clj              contas com BigDecimal sobre strings decimais
+    format.clj             moeda pt-BR e datas no fuso de São Paulo
+    json.clj               Jackson: leitura streaming e escrita por JsonNode
+    documents.clj          CPF e CNPJ (Caelum Stella), formatação e máscara
+    security.clj           PBKDF2, tokens, comparação em tempo constante
+    pix.clj                BR Code do PIX (EMV) e CRC16 em Clojure
+    qrcode.clj             QR Code com zxing, convertido em caminho SVG
 frontend/
   src/app.jsx              layout React, navegação e envio de formulários
   src/pages.jsx            login, produtos, usuários, pedidos e mapa de telas
-  src/caixa.jsx            caixa (PDV), venda, PIX e fechamento
-  src/encomendas.jsx       agenda, formulário e detalhe das encomendas
-  src/gestao.jsx           painel, relatórios com gráficos, auditoria e conta
+  src/register.jsx         caixa (PDV), venda, PIX e fechamento
+  src/preorders.jsx        agenda, formulário e detalhe das encomendas
+  src/management.jsx       painel, relatórios com gráficos, auditoria e conta
+  src/stores.jsx           lojas e terminais
+  src/promotions.jsx       promoções (regras em promotions.js)
   src/ui.jsx               componentes e formatação comuns
-  src/dinheiro.js          valores em centavos para a prévia da venda
+  src/money.js             valores em centavos para a prévia da venda
   src/api.js               transporte JSON com a sessão existente
   src/app.css              estilos responsivos compartilhados
   dist/                    JS e CSS gerados (fora do Git)
-test/padaria/              testes por área e verificador mínimo (sem clojure.test)
+test/unit/bakery/          unitários: <caminho>_test.clj testa o namespace de mesmo caminho em src/
+test/e2e/bakery/           e2e com PostgreSQL e Redis reais, na mesma estrutura de src/
+test/support/bakery/       verificador mínimo comum (sem clojure.test)
 interop/                   sondas dos limites da interop Java
 scripts/                   deps.sh, smoke.sh, interop-probes.sh, clojure-native-docker.sh
-                           e em-container.sh (binário num container descartável)
-docker/compilador.Dockerfile  imagem do compilador: a publicada no GHCR mais o JDK 21
+                           e in-container.sh (binário num container descartável)
+docker/compiler.Dockerfile imagem do compilador: a publicada no GHCR mais o JDK 21
 docker/app.Dockerfile      imagem da aplicação: binários, jars e front sobre o JRE 21
 docker/app-entrypoint.sh   escolhe o binário, ajusta o classpath e sobe o socat do web
-db/init.sql                esquema e dados iniciais (as migrações completam o esquema)
-db/migracoes/              migrações Flyway V<n>__<descricao>.sql
+db/init.sql                esquema base em português, como foi criado (a V9 traduz)
+db/migrations/             migrações Flyway V<n>__<description>.sql
 docs/assets/               marca do compilador e referência da sua origem
 ```
 

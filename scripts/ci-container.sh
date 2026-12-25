@@ -3,20 +3,19 @@
 set -euo pipefail
 
 smoke() {
-  bash /app/scripts/smoke.sh /app/bin/padaria /app/bin/padaria-worker \
-    /app/bin/ifood-sim /app/bin/padaria-tarefas
+  bash /app/scripts/smoke.sh /app/bin/bakery /app/bin/bakery-worker \
+    /app/bin/ifood-sim /app/bin/bakery-jobs
 }
 
 cache_http() {
-  CACHE_HTTP_WEB=/app/bin/padaria python3 /app/scripts/cache-http-smoke.py
+  CACHE_HTTP_WEB=/app/bin/bakery python3 /app/scripts/cache-http-smoke.py
 }
 
-case "${1:-todos}" in
-  todos)
-    cat /app/testes-frontend.log
+case "${1:-all}" in
+  all)
+    cat /app/tests-frontend.log
     /app/bin/unit-test
-    /app/bin/cache-test
-    /app/bin/venda-selection-test
+    /app/bin/e2e-test
     cache_http
     smoke
     bash /app/scripts/smoke-api.sh

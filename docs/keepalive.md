@@ -15,7 +15,7 @@ do compilador nem acrescentar um servidor JVM.
 
 ## Prova da conexão persistente
 
-O teste `persistencia` verifica a identidade do objeto de socket e a porta
+O teste `persistence` verifica a identidade do objeto de socket e a porta
 local, além de ler cada corpo inteiro antes de enviar a próxima requisição:
 
 - Seis GETs, alternando `/health` e catálogo autenticado, no mesmo socket.
@@ -45,10 +45,10 @@ Imagem final:
 | Cenário | Conexões | Respostas/s close | Respostas/s keep-alive | p99 close | p99 keep-alive |
 |---|---:|---:|---:|---:|---:|
 | `/health` | 16 | 2.261,63 | 2.742,18 | 757,28 ms | 1.023,53 ms |
-| `/produtos` | 8 | 545,52 | 615,50 | 73,94 ms | 57,00 ms |
-| `/produtos` | 32 | 564,04 | 654,36 | 1.392,51 ms | 1.100,50 ms |
-| `/produtos` | 128 | 629,30 | 668,00 | 1.453,92 ms | 2.284,35 ms |
-| `/produtos`, 4 webs | 32 totais | 1.494,69 | 1.931,37 | 392,32 ms | 113,39 ms |
+| `/products` | 8 | 545,52 | 615,50 | 73,94 ms | 57,00 ms |
+| `/products` | 32 | 564,04 | 654,36 | 1.392,51 ms | 1.100,50 ms |
+| `/products` | 128 | 629,30 | 668,00 | 1.453,92 ms | 2.284,35 ms |
+| `/products`, 4 webs | 32 totais | 1.494,69 | 1.931,37 | 392,32 ms | 113,39 ms |
 
 Nas quatro instâncias, os clientes distribuíram a carga diretamente, oito
 conexões por web, sem balanceador. O p99 da linha é o maior p99 entre os
@@ -88,7 +88,7 @@ variações de estoque, outbox e auditoria exatamente iguais aos sucessos HTTP.
 | 8 | 49,77 | 50,34 | 208,45 ms | 204,01 ms |
 
 Durante o diagnóstico com o relay antigo, uma conexão persistente de venda
-obteve apenas 22,75 vendas/s. A repetição do mesmo binário com TCP_NODELAY
+obteve apenas 22,75 sales/s. A repetição do mesmo binário com TCP_NODELAY
 obteve 48,75/s. O ajuste foi incorporado ao ponto de entrada e a imagem
 final confirmou 48,84/s. Não há evidência de que persistência, sozinha,
 aumente muito a vazão desse caminho de escrita; o trabalho do handler e a
@@ -106,20 +106,20 @@ confiança. Não representam ganho garantido de SLO em produção.
 make keepalive
 
 # Somente a prova funcional de persistência e os testes de protocolo:
-python3 scripts/resiliencia.py --cenarios persistencia,protocolo \
-  --saida target/keepalive-protocolo
+python3 scripts/resilience.py --scenarios persistence,protocol \
+  --output target/keepalive-protocol
 
 # Modo explícito numa rodada específica:
-python3 scripts/resiliencia.py --cenarios sustentada --conexao keep-alive \
-  --saida target/keepalive-sustentada
+python3 scripts/resilience.py --scenarios sustained --connection keep-alive \
+  --output target/keepalive-sustained
 ```
 
 Evidências:
 
-- [Comparativo final e recursos](resultados/keepalive-final-2026-12-11.json).
-- [Controle anterior ao ajuste do relay](resultados/keepalive-2026-12-11.json).
-- [Diagnóstico TCP_NODELAY sem trocar o binário](resultados/keepalive-nodelay-2026-12-11.json).
-- [Verificação de protocolo na imagem final](resultados/keepalive-protocolo-2026-12-11.json).
+- [Comparativo final e recursos](results/keepalive-final-2026-12-11.json).
+- [Controle anterior ao ajuste do relay](results/keepalive-2026-12-11.json).
+- [Diagnóstico TCP_NODELAY sem trocar o binário](results/keepalive-nodelay-2026-12-11.json).
+- [Verificação de protocolo na imagem final](results/keepalive-protocol-2026-12-11.json).
 
 Os arquivos brutos de `wrk`, contadores TCP, amostras de recursos e logs
 estão nas pastas `target/keepalive-*` do workspace. Os ensaios criam e removem

@@ -17,7 +17,7 @@ def summarize(root, name):
     native = Counter()
     for line in report.splitlines():
         parts = line.split("|")
-        if len(parts) < 3 or parts[1].strip() != "padaria":
+        if len(parts) < 3 or parts[1].strip() != "bakery":
             continue
         try:
             percent = float(parts[0].strip().rstrip("%"))
@@ -58,8 +58,8 @@ def summarize(root, name):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--saida", default="target/performance-jvm")
-    root = Path(p.parse_args().saida).resolve()
+    p.add_argument("--output", default="target/performance-jvm")
+    root = Path(p.parse_args().output).resolve()
     result = {n: summarize(root, n) for n in ["catalog_cache", "health", "catalog_no_cache", "sales"]}
     (root / "analysis.json").write_text(json.dumps(result, indent=2))
     print(root / "analysis.json")
