@@ -1,3 +1,0 @@
-services:
-  otel-lgtm:
-    ports: !reset []

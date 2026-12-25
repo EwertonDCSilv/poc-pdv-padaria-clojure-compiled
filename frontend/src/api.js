@@ -6,10 +6,17 @@ export function apiUrl(url) {
   return target;
 }
 
+// Token anti-CSRF da sessão, devolvido pelo servidor em toda resposta de
+// usuário logado e reenviado em todo POST.
+let csrfToken = null;
+
 export async function requestPage(url, init = {}) {
   const { body, ...options } = init;
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
+  if (csrfToken && (options.method ?? 'GET').toUpperCase() !== 'GET') {
+    headers.set('X-CSRF-Token', csrfToken);
+  }
   if (body instanceof URLSearchParams) {
     headers.set('Content-Type', 'application/json');
   }
@@ -19,11 +26,13 @@ export async function requestPage(url, init = {}) {
     credentials: 'same-origin',
     headers,
   });
+  const newToken = response.headers.get('x-csrf-token');
+  if (newToken) csrfToken = newToken;
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new Error('Não foi possível carregar os dados do servidor.');
   }
   const page = await response.json();
-  if (!page.pagina || !page.dados) throw new Error('O servidor retornou uma resposta inválida.');
+  if (!page.page || !page.data) throw new Error('O servidor retornou uma resposta inválida.');
   const destination = new URL(response.url);
   if (destination.pathname.startsWith('/api/')) destination.pathname = destination.pathname.slice(4);
   return { page, status: response.status, url: destination.href };

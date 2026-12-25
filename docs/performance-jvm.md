@@ -136,7 +136,7 @@ JDBC and Jackson, but it does not isolate each individual string copy.
 
 ### Catalog read inside sale lock
 
-The sale controller locks the open cashier and calls `produtos/listar tx ""`.
+The sale controller locks the open cashier and calls `products/list-all tx ""`.
 Transactions intentionally bypass the cache. Six fields across 500 rows entail
 at least 5,001 row-reading bridge calls: 3,000 getters, 1,500 null checks and 501
 `next` calls, before metadata and statement work. This lower bound is derived from
@@ -174,7 +174,7 @@ over generic compiler transformations and historical x86 timing examples.
 Requires Docker, perf, wrk, Python 3, and JDK 21 tools. Run from this repository:
 
 ```sh
-python3 scripts/performance_jvm.py --duracao 16
+python3 scripts/performance_jvm.py --duration 16
 python3 scripts/performance_jvm_summary.py
 
 COMPILER=/home/ewert/github/clojure-compiled
@@ -190,17 +190,17 @@ scripts/clojure-native-docker.sh build scripts/interop_strings.clj \
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 LC_ALL=C.UTF-8 \
   target/performance-jvm/interop-strings
 
-python3 "$COMPILER/scripts/asm-patterns.py" target/padaria --top 18 --sort icall
-bash "$COMPILER/scripts/analyze-osaca-v2.sh" --bin "$PWD/target/padaria" \
+python3 "$COMPILER/scripts/asm-patterns.py" target/bakery --top 18 --sort icall
+bash "$COMPILER/scripts/analyze-osaca-v2.sh" --bin "$PWD/target/bakery" \
   --start-address 0x225340 --stop-address 0x2254db --arch ZEN4 \
   --osaca "$COMPILER/.venv/bin/osaca" --out "$PWD/target/performance-jvm/osaca-jb-text" \
   --no-callees --no-full-disasm --no-print-kernel
 ```
 
-Use a fresh `--saida` for additional server runs to preserve the original profiles.
+Use a fresh `--output` for additional server runs to preserve the original profiles.
 Raw evidence is ignored under `target/performance-jvm/`: perf data/reports, exact
 ELF/library symbol tree, JFR, raw wrk metrics, checksums, probe outputs and assembly.
-The compact sanitized snapshot is in `resultados/performance-jvm-2026-12-11.json`.
+The compact sanitized snapshot is in `results/performance-jvm-2026-12-11.json`.
 Raw wrk Lua inputs contain disposable test session cookies and are not published.
 
 Only investigation scripts and reports changed. No compiler fix, production
