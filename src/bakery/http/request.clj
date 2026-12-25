@@ -1,8 +1,13 @@
 ;; bakery.http.request — enriquecimento da requisição do servidor nativo.
 ;;
 ;; O servidor nativo entrega {:method :path :headers :body}, com a query string
-;; ainda dentro de :path. Aqui separamos caminho e query e decodificamos
-;; formulários application/x-www-form-urlencoded. Funções puras.
+;; ainda dentro de :path. Aqui separamos caminho e query e lemos o corpo JSON
+;; das requisições que mudam estado. Funções puras.
+;;
+;; O corpo vira :input, um mapa keyword->string: os models validam texto, como
+;; o que chega de um campo de formulário. Números e booleanos JSON viram texto
+;; ("3", "true"); null some. Um campo pode ser uma lista de objetos com valores
+;; simples (os itens da venda), normalizados do mesmo jeito.
 (ns bakery.http.request
   (:require [clojure.string :as str]
             [bakery.util.json :as json])
@@ -28,21 +33,52 @@
             (str/split s #"&"))))
 
 (defn split-path
-  "[caminho query] de um alvo de requisição como \"/produtos?q=pao\"."
+  "[caminho query] de um alvo de requisição como \"/products?q=pao\"."
   [target]
   (if-let [i (str/index-of target "?")]
     [(subs target 0 i) (subs target (inc i))]
     [target ""]))
 
-(defn- form?
-  [req]
-  (str/starts-with? (str (get-in req [:headers :content-type]))
-                    "application/x-www-form-urlencoded"))
+(defn- scalar?
+  [v]
+  (or (string? v) (number? v) (true? v) (false? v)))
 
-(defn- json-body [req]
+(defn- scalars
+  "Mapa sem nulls e com os valores simples como texto, ou ::invalid se algum
+  valor não for simples."
+  [m]
+  (reduce-kv (fn [acc k v]
+               (cond
+                 (nil? v) acc
+                 (scalar? v) (assoc acc k (str v))
+                 :else (reduced ::invalid)))
+             {} m))
+
+(defn- field
+  "Valor de um campo do corpo: texto, ou lista de objetos simples."
+  [v]
+  (cond
+    (nil? v) nil
+    (scalar? v) (str v)
+    (and (vector? v) (every? map? v)) (let [xs (mapv scalars v)]
+                                         (if (some #(= ::invalid %) xs) ::invalid xs))
+    :else ::invalid))
+
+(defn json-input
+  "Corpo JSON como :input; ::invalid quando não é um objeto de campos simples
+  (ou de listas de objetos simples)."
+  [body]
   (try
-    (let [body (json/parse (:body req))]
-      (if (and (map? body) (every? string? (vals body))) body ::invalid))
+    (let [m (if (str/blank? body) {} (json/parse body))]
+      (if (map? m)
+        (reduce-kv (fn [acc k v]
+                     (let [f (field v)]
+                       (cond
+                         (nil? f) acc
+                         (= ::invalid f) (reduced ::invalid)
+                         :else (assoc acc k f))))
+                   {} m)
+        ::invalid))
     (catch Exception _ ::invalid)))
 
 (defn parse-cookies
@@ -57,20 +93,17 @@
             {}
             (str/split header #";"))))
 
+(def ^:private with-body #{:post :put :patch :delete})
+
 (defn enrich
-  "Acrescenta :uri (caminho sem query), :query, :form e :cookies à requisição
-  nativa."
+  "Acrescenta :uri (caminho sem query), :query, :input, :invalid-json? e
+  :cookies à requisição nativa. Só POST, PUT, PATCH e DELETE leem corpo."
   [req]
   (let [[uri query] (split-path (:path req))
-        body (cond
-                (and (= :post (:method req))
-                     (str/starts-with? (str (get-in req [:headers :content-type])) "application/json"))
-                (json-body req)
-                (form? req) (parse-params (:body req))
-                :else {})]
+        input (if (contains? with-body (:method req)) (json-input (:body req)) {})]
     (assoc req
            :uri uri
            :query (parse-params query)
-           :form body
-           :invalid-json? (= ::invalid body)
+           :input (if (= ::invalid input) {} input)
+           :invalid-json? (= ::invalid input)
            :cookies (parse-cookies (get-in req [:headers :cookie])))))

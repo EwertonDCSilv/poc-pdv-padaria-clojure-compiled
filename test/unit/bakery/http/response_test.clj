@@ -7,26 +7,26 @@
 (defn- test-set-cookie []
   (check "Set-Cookie com atributos de segurança"
              "s=v; Path=/; HttpOnly; SameSite=Lax; Max-Age=60"
-             (get-in (resp/with-cookie (resp/redirect "/") "s" "v" 60) [:headers :set-cookie]))
+             (get-in (resp/with-cookie (resp/no-content) "s" "v" 60) [:headers :set-cookie]))
   (check "apagar cookie usa Max-Age=0" true
              (boolean (re-find #"^s=; .*Max-Age=0$"
-                               (get-in (resp/delete-cookie (resp/redirect "/") "s") [:headers :set-cookie])))))
+                               (get-in (resp/delete-cookie (resp/no-content) "s") [:headers :set-cookie])))))
 
-(defn- test-page []
-  (let [req {:headers {:accept "application/json"}
-             :user {:id 1 :name "Ana" :email "ana@bakery.local" :role "admin" :password_hash "secret"}}
-        r (resp/page req 422 "product-form" {:errors {:price "Preço inválido"}} #(throw (ex-info "HTML não deve ser renderizado" {})))
-        data (json/parse (:body r))]
-    (check "JSON mantém status de validação" 422 (:status r))
-    (check "JSON entrega erros de campo" "Preço inválido" (get-in data [:data :errors :price]))
-    (check "JSON não expõe credenciais do usuário" false (contains? (:user data) :password_hash))
-    (check "resposta autenticada não fica em cache" "no-store" (get-in r [:headers :cache-control])))
-  (let [r (resp/page {} 403 "forbidden" {} (fn [] "<h2>Acesso negado</h2>"))]
-    (check "sem Accept JSON mantém HTML e status" [403 "<h2>Acesso negado</h2>"] [(:status r) (:body r)])
-    (check "cache distingue HTML de JSON" "Accept" (get-in r [:headers :vary]))))
+(defn- test-json []
+  (let [r (resp/invalid {:price "Preço inválido"})
+        body (json/parse (:body r))]
+    (check "422 com erros por campo" [422 "validation" "Preço inválido"]
+           [(:status r) (:error body) (get-in body [:errors :price])])
+    (check "JSON nunca vai a caches intermediários" "no-store" (get-in r [:headers :cache-control]))
+    (check "content-type JSON" "application/json; charset=utf-8" (get-in r [:headers :content-type])))
+  (check "erro com código estável e mensagem" {:error "conflict" :message "mudou"}
+         (json/parse (:body (resp/conflict "conflict" "mudou"))))
+  (check "erro sem mensagem só traz o código" {:error "csrf"}
+         (json/parse (:body (resp/error 403 "csrf"))))
+  (check "201 e 204" [201 204 nil] [(:status (resp/created {:id 1})) (:status (resp/no-content)) (:body (resp/no-content))]))
 
 (defn run-tests
   "Executa os testes de bakery.http.response."
   []
   (test-set-cookie)
-  (test-page))
+  (test-json))

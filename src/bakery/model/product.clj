@@ -110,15 +110,16 @@
 (defn validate-movement
   "Valida um lançamento manual {:kind :quantity :reason}. Entrada e perda
   usam quantidade positiva (a perda sai com sinal negativo); ajuste aceita
-  sinal. Devolve {:movement {:kind :quantity :reason}} ou {:error msg}."
+  sinal. Devolve {:movement {:kind :quantity :reason}} ou {:error msg :field
+  campo}, com o campo que precisa de correção."
   [{:keys [kind quantity reason]}]
   (let [q (str/replace (str/trim (str quantity)) " " "")
         reason (str/trim (str reason))
         n (when (re-matches #"[+-]?\d{1,6}" q) (Long/parseLong (str/replace q "+" "")))]
     (cond
-      (not (some #(= kind (first %)) movement-kinds)) {:error "Escolha o tipo de lançamento."}
-      (or (nil? n) (zero? n)) {:error "Informe uma quantidade diferente de zero."}
-      (and (not= kind "adjustment") (neg? n)) {:error "Use quantidade positiva; o tipo define o sentido."}
-      (str/blank? reason) {:error "Informe o motivo do lançamento."}
-      (> (count reason) 200) {:error "Motivo muito longo (máximo 200 caracteres)."}
+      (not (some #(= kind (first %)) movement-kinds)) {:error "Escolha o tipo de lançamento." :field :kind}
+      (or (nil? n) (zero? n)) {:error "Informe uma quantidade diferente de zero." :field :quantity}
+      (and (not= kind "adjustment") (neg? n)) {:error "Use quantidade positiva; o tipo define o sentido." :field :quantity}
+      (str/blank? reason) {:error "Informe o motivo do lançamento." :field :reason}
+      (> (count reason) 200) {:error "Motivo muito longo (máximo 200 caracteres)." :field :reason}
       :else {:movement {:kind kind :quantity (if (= kind "loss") (- n) n) :reason reason}})))

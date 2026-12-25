@@ -1,68 +1,49 @@
-;; bakery.controller.stores — cadastro de lojas da rede e dos terminais (caixas
-;; físicos) de cada loja. Só administradores.
+;; bakery.controller.stores — lojas da rede e terminais (caixas físicos) de
+;; cada loja (HTTP). Só administradores.
 (ns bakery.controller.stores
   (:require [bakery.controller.products :refer [id-param]]
-            [bakery.util.documents :as documents]
             [bakery.http.response :as resp]
             [bakery.model.store :as store]
             [bakery.repository.stores :as repo]
-            [bakery.services.stores :as service]
-            [bakery.view.stores :as view]))
-
-(def messages
-  {"store" "Loja cadastrada."
-   "terminal" "Terminal cadastrado."
-   "deactivated" "Terminal desativado."
-   "duplicate-terminal" "Esta loja já tem um terminal com esse nome."
-   "invalid-terminal" "Informe o nome do terminal (até 40 caracteres)."
-   "with-register" "Feche o caixa do terminal antes de desativá-lo."})
-
-(def ^:private alerts #{"duplicate-terminal" "invalid-terminal" "with-register"})
-
-(defn- page
-  [req status extra]
-  (let [m (get-in req [:query :msg])
-        stores (mapv #(assoc % :cnpj_formatted (documents/format-cnpj (:cnpj %))) (repo/list-all (:db req)))
-        data (merge {:stores stores :regions (repo/regions (:db req))
-                      :timezones (mapv (fn [[v r]] {:value v :label r}) store/timezones)
-                      :fields {} :errors {} :msg m :message (get messages m)
-                      :alert (contains? alerts m)}
-                     extra)]
-    (resp/page req status "stores" data #(view/listing (:user req) data))))
+            [bakery.services.stores :as service]))
 
 (defn index
-  "GET /stores (admin)"
+  "GET /api/stores — lojas com os terminais e as regiões cadastradas."
   [req]
-  (page req 200 {}))
+  (resp/ok {:stores (repo/list-all (:db req)) :regions (repo/regions (:db req))}))
 
 (defn create
-  "POST /stores (nome, cnpj, cidade, regiao, endereco, fuso, abre, fecha) —
-  nome e CNPJ repetidos viram erro de campo."
+  "POST /api/stores {name, cnpj, city, region, address, timezone, opens,
+  closes} — 201; 422 com erros de campo, inclusive nome ou CNPJ repetidos."
   [req]
-  (let [r (store/validate-store (:form req))]
+  (let [r (store/validate-store (:input req))]
     (if-let [l (:store r)]
-      (if (= :duplicate (service/create! (:db req) (:user req) l))
-        (page req 422 {:fields (:form req) :errors {:name "Já existe uma loja com este nome ou CNPJ."}})
-        (resp/redirect "/stores?msg=store"))
-      (page req 422 {:fields (:form req) :errors (:errors r)}))))
+      (let [created (service/create! (:db req) (:user req) l)]
+        (if (= :duplicate created)
+          (resp/invalid {:name "Já existe uma loja com este nome ou CNPJ."})
+          (resp/created {:store (repo/fetch (:db req) (:id created))})))
+      (resp/invalid (:errors r)))))
 
 (defn create-terminal
-  "POST /stores/:id/terminals (name)"
+  "POST /api/stores/:id/terminals {name} — 201; 422 com nome inválido ou
+  repetido na loja."
   [req]
   (let [l (some->> (id-param req) (repo/fetch (:db req)))
-        r (store/validate-terminal (:form req))]
+        r (store/validate-terminal (:input req))]
     (cond
-      (nil? l) (resp/redirect "/stores")
-      (:errors r) (resp/redirect "/stores?msg=invalid-terminal")
-      (= :duplicate (service/create-terminal! (:db req) (:user req) l (get-in r [:terminal :name])))
-      (resp/redirect "/stores?msg=duplicate-terminal")
-      :else (resp/redirect "/stores?msg=terminal"))))
+      (nil? l) (resp/not-found)
+      (:errors r) (resp/invalid {:name "Informe o nome do terminal (até 40 caracteres)."})
+      :else (let [created (service/create-terminal! (:db req) (:user req) l (get-in r [:terminal :name]))]
+              (if (= :duplicate created)
+                (resp/invalid {:name "Esta loja já tem um terminal com esse nome."})
+                (resp/created {:terminal (repo/terminal (:db req) (:id created))}))))))
 
 (defn deactivate-terminal
-  "POST /terminals/:id/deactivate — recusa enquanto houver caixa aberto."
+  "DELETE /api/terminals/:id — desativa o terminal; 409 enquanto houver caixa
+  aberto nele."
   [req]
   (if-let [id (id-param req)]
     (if (service/deactivate-terminal! (:db req) (:user req) id)
-      (resp/redirect "/stores?msg=deactivated")
-      (resp/redirect "/stores?msg=with-register"))
-    (resp/redirect "/stores")))
+      (resp/no-content)
+      (resp/conflict "with-register" "Feche o caixa do terminal antes de desativá-lo."))
+    (resp/not-found)))

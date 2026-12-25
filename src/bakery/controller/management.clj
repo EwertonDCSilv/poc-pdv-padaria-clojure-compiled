@@ -1,42 +1,52 @@
-;; bakery.controller.management — painel do dia, relatórios (com CSV e resumo por
-;; e-mail), trilha de auditoria e troca da própria senha (HTTP). Os dados e as
-;; gravações vêm de bakery.services.dashboard, .relatorios e .usuarios.
+;; bakery.controller.management — painel do dia, relatórios (com CSV e resumo
+;; por e-mail), trilha de auditoria, troca da própria senha e os valores de
+;; domínio que o frontend oferece nos formulários (HTTP). Os dados e as
+;; gravações vêm de bakery.services.dashboard, .reports e .users.
 (ns bakery.controller.management
-  (:require [bakery.controller.users :as users]
+  (:require [bakery.controller.session :as session]
             [bakery.util.format :as format]
             [bakery.http.response :as resp]
+            [bakery.model.order :as order]
+            [bakery.model.preorder :as preorder]
+            [bakery.model.product :as product]
+            [bakery.model.promotion :as promotion]
             [bakery.model.report :as report]
+            [bakery.model.sale :as sale]
+            [bakery.model.store :as store]
+            [bakery.model.user :as user]
             [bakery.repository.audit :as audit]
             [bakery.repository.reports :as rel]
             [bakery.services.dashboard :as dashboard]
             [bakery.services.reports :as reports]
-            [bakery.services.users :as service-users]
-            [bakery.view.management :as view]))
+            [bakery.services.users :as service-users]))
 
-(def messages
-  {"summary" "Resumo do dia enfileirado; o bakery-jobs envia o e-mail ao gerente."
-   "password" "Senha alterada. As outras sessões da sua conta foram encerradas."})
-
-(defn- with-message
-  [data req]
-  (let [m (get-in req [:query :msg])]
-    (assoc data :msg m :message (get messages m))))
+(defn options
+  "GET /api/options — valores aceitos pelos models, na ordem de exibição. Os
+  rótulos são do frontend."
+  [_req]
+  (resp/ok {:categories product/categories
+            :movement_kinds (mapv first product/movement-kinds)
+            :default_minimum_stock product/default-minimum
+            :payment_methods (mapv first sale/payment-methods)
+            :promotion_kinds (mapv first promotion/kinds)
+            :roles user/roles
+            :timezones (mapv first store/timezones)
+            :order_statuses order/valid-statuses
+            :preorder_statuses preorder/valid-statuses}))
 
 (defn dashboard
-  "GET /dashboard — o dia da padaria num relance."
+  "GET /api/dashboard — o dia da padaria num relance."
   [req]
-  (let [data (dashboard/data (:db req) (:user req) (format/today))]
-    (resp/page req 200 "dashboard" data #(view/dashboard (:user req) data))))
+  (resp/ok (dissoc (dashboard/data (:db req) (:user req) (format/today)) :today_text)))
 
 (defn reports
-  "GET /reports?from=&to= (admin)"
+  "GET /api/reports?from=&to= (admin)"
   [req]
-  (let [{:keys [from to]} (report/period (:query req) (format/today))
-        data (with-message (reports/period (:db req) from to) req)]
-    (resp/page req 200 "reports" data #(view/reports (:user req) data))))
+  (let [{:keys [from to]} (report/period (:query req) (format/today))]
+    (resp/ok (reports/period (:db req) from to))))
 
 (defn sales-csv
-  "GET /reports/sales.csv?from=&to= (admin) — download para planilha."
+  "GET /api/reports/sales.csv?from=&to= (admin) — download para planilha."
   [req]
   (let [{:keys [from to]} (report/period (:query req) (format/today))]
     {:status 200
@@ -46,33 +56,24 @@
      :body (report/sales-csv (rel/detailed-sales (:db req) from to))}))
 
 (defn send-summary
-  "POST /reports/summary (admin) — enfileira o resumo de hoje por e-mail."
+  "POST /api/reports/summary (admin) — enfileira o resumo de hoje por
+  e-mail; o bakery-jobs o envia (202)."
   [req]
   (reports/send-summary! (:db req) (:user req) (:manager-email (:config req)) (format/today))
-  (resp/redirect "/reports?msg=summary"))
+  (resp/accepted))
 
 (defn audit
-  "GET /audit?action=&user= (admin)"
+  "GET /api/audit?action=&user= (admin) — os últimos registros e as áreas
+  existentes para o filtro."
   [req]
-  (let [filter {:action (get-in req [:query :action] "") :user (get-in req [:query :user] "")}
-        data (assoc filter :records (audit/list-all (:db req) filter) :actions (audit/actions (:db req)))]
-    (resp/page req 200 "audit" data #(view/audit (:user req) data))))
-
-(defn- account-page
-  [req status extra]
-  (let [data (with-message (merge {:account (select-keys (:user req) [:name :email :role]) :errors {}} extra) req)]
-    (resp/page req status "account" data #(view/account (:user req) data))))
-
-(defn account
-  "GET /account"
-  [req]
-  (account-page req 200 {}))
+  (let [filter {:action (get-in req [:query :action] "") :user (get-in req [:query :user] "")}]
+    (resp/ok (assoc filter :records (audit/list-all (:db req) filter) :actions (audit/actions (:db req))))))
 
 (defn change-password
-  "POST /account/password (current, new, confirmation)"
+  "PUT /api/account/password {current, new, confirmation} — 204 e encerra as
+  outras sessões da conta; 422 com erros de campo."
   [req]
-  (let [r (service-users/change-password! (:db req) (:user req) (:form req)
-                                          (get-in req [:cookies users/session-cookie]))]
+  (let [r (service-users/change-password! (:db req) (:user req) (:input req) (session/token req))]
     (if (= :changed r)
-      (resp/redirect "/account?msg=password")
-      (account-page req 422 {:errors (:errors r)}))))
+      (resp/no-content)
+      (resp/invalid (:errors r)))))

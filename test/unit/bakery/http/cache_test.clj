@@ -6,7 +6,7 @@
             [bakery.test-support :refer [check]]))
 
 (defn- test-cache-body []
-  (let [response {:status 200 :headers {:content-type "text/html" :x-test "João"}
+  (let [response {:status 200 :headers {:content-type "application/json" :x-test "João"}
                   :body ""}
         body (str "\n{\"ação\":\"🥐\"}\n\u0000" (apply str (repeat 70000 "x")))]
     (check "codec preserva corpo vazio e metadados Unicode" response
@@ -31,13 +31,12 @@
     (check "cache privado só permite GET autenticado da lista explícita" [true false false false]
                [(cache/eligible? req) (cache/eligible? (assoc req :method :post))
                 (cache/eligible? (dissoc req :user)) (cache/eligible? (assoc req :uri "/account"))])
-    (check "cache separa usuário, papel, terminal, filtros e HTML/JSON" [false false false false false]
+    (check "cache separa usuário, papel, terminal e filtros" [false false false false]
                (mapv #(= k (cache/cache-identity %))
                      [(assoc-in req [:user :id] 9) (assoc-in req [:user :role] "clerk")
-                      (assoc-in req [:user :terminal_id] 8) (assoc req :query {:q "café"})
-                      (assoc req :headers {:accept "text/html"})]))
-    (check "cache recusa erro, redirecionamento e cookie" [true false false false]
-               (mapv cache/keep? [{:status 200} {:status 403} {:status 303}
+                      (assoc-in req [:user :terminal_id] 8) (assoc req :query {:q "café"})]))
+    (check "cache recusa erro, criação e cookie" [true false false false]
+               (mapv cache/keep? [{:status 200} {:status 403} {:status 201}
                                     {:status 200 :headers {:set-cookie "secret"}}]))))
 
 (defn run-tests

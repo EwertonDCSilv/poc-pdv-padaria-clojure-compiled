@@ -22,7 +22,7 @@
   [srv e]
   (when-not (= :accept-timeout (:kind e))
     (log "http.rejected" {:status 400 :kind (:kind e)})
-    (http-server-respond srv (resp/text 400 "Requisição inválida\n")))
+    (http-server-respond srv (resp/error 400 "invalid-request" "Requisição inválida.")))
   :continue)
 
 (defn- serve
@@ -32,11 +32,7 @@
     (handler req)
     (catch Throwable e
       (log "http.error" {:trace_id (:trace-id req) :status 500})
-      (if (or (= "true" (System/getenv "BAKERY_API_ONLY"))
-              (re-find #"^/api(/|\?|$)" (:path req)))
-        (resp/page (assoc-in req [:headers :accept] "application/json") 500 "error"
-                     {:message "Erro interno no servidor."} nil)
-        (resp/html 500 "<h1>500</h1><p>Erro interno no servidor.</p>")))))
+      (resp/error 500 "internal" "Erro interno no servidor."))))
 
 (defn- serve-one!
   "Aceita e responde uma requisição. Devolve :stop quando o servidor deve

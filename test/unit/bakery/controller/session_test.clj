@@ -1,6 +1,6 @@
-;; bakery.controller.users-test — testes unitários de bakery.controller.users.
-(ns bakery.controller.users-test
-  (:require [bakery.controller.users :as ctl]
+;; bakery.controller.session-test — testes unitários de bakery.controller.session.
+(ns bakery.controller.session-test
+  (:require [bakery.controller.session :as ctl]
             [bakery.test-support :refer [check]]))
 
 (defn- test-client-ip []
@@ -13,6 +13,6 @@
                 (ctl/client-ip (req true nil))])))
 
 (defn run-tests
-  "Executa os testes de bakery.controller.users."
+  "Executa os testes de bakery.controller.session."
   []
   (test-client-ip))

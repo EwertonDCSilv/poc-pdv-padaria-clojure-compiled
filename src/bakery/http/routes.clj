@@ -1,13 +1,19 @@
-;; bakery.http.routes — tabela de rotas com controle de acesso e handler raiz.
+;; bakery.http.routes — API JSON: tabela de rotas, controle de acesso e
+;; handler raiz.
+;;
+;; O servidor só fala JSON, sob /api (o nginx do frontend repassa /api/ para
+;; cá). Fora de /api ficam apenas /health, /ready e /metrics. Telas, rótulos e
+;; navegação são do frontend React: a API responde recursos e códigos HTTP
+;; (201 criado, 204 sem corpo, 401 sem sessão, 403 sem permissão, 404, 409
+;; conflito de estado, 422 erros de campo) e nunca redireciona.
 ;;
 ;; Cada rota é [metodo padrao handler acesso], com acesso :public, :logged ou
-;; :admin. A sessão vem do cookie bakery_session (token em tabela). Formulários
-;; HTML só enviam GET/POST; atualização, exclusão e logout usam POST. Contra
-;; CSRF, além do cookie SameSite=Lax, todo POST de rota autenticada exige o
-;; token da sessão (bakery.util.security/csrf) no campo `_csrf` ou no header
-;; X-CSRF-Token. As respostas de usuário logado devolvem o token no header
-;; X-CSRF-Token, e os formulários POST do HTML recebem o campo oculto aqui,
-;; depois do cache HTTP (o token nunca entra numa resposta cacheada).
+;; :admin. A sessão vem do cookie bakery_session (token em tabela). Contra
+;; CSRF, além do cookie SameSite=Lax, toda requisição autenticada que muda
+;; estado (POST, PUT, PATCH, DELETE) exige o token da sessão
+;; (bakery.util.security/csrf) no header X-CSRF-Token. O token sai em
+;; GET/POST /api/session e no header X-CSRF-Token de toda resposta de usuário
+;; logado, depois do cache HTTP (nunca entra numa resposta cacheada).
 ;;
 ;; Cada requisição roteada é medida em bakery.observability.metrics (rota, método, status
 ;; e duração), exposta em /metrics no formato do Prometheus.
@@ -21,23 +27,19 @@
             [bakery.controller.orders :as orders]
             [bakery.controller.products :as products]
             [bakery.controller.promotions :as promotions]
+            [bakery.controller.session :as session]
             [bakery.controller.users :as users]
             [bakery.db.migrations :as migrations]
             [bakery.db.postgres :as pg]
             [bakery.util.json :as json]
             [bakery.observability.metrics :as metrics]
-            [bakery.http.assets :as assets]
             [bakery.http.cache :as cache-http]
             [bakery.http.request :as request]
             [bakery.http.response :as resp]
             [bakery.http.router :as router]
             [bakery.model.user :as user]
             [bakery.repository.users :as repo-users]
-            [bakery.util.security :as security]
-            [bakery.view.products :as view])
-  (:import (java.net URLEncoder)))
-
-(defn- root [_req] (resp/redirect "/dashboard"))
+            [bakery.util.security :as security]))
 
 (defn- health
   "GET /health — liveness: 200 enquanto o processo atende HTTP, sem consultar
@@ -89,151 +91,124 @@
                                 ["bakery_orders_in_progress" "Pedidos do iFood ainda não entregues." (:orders m)]]))))))
 
 (def routes
-  "Rotas na ordem de tentativa: literais antes de capturas no mesmo nível."
-  [[:get [] root :public]
-   [:get ["assets" "app.js"] assets/javascript :public]
-   [:get ["assets" "app.css"] assets/css :public]
-   [:get ["health"] health :public]
+  "Rotas da API (sem o prefixo /api) e de operação, na ordem de tentativa:
+  literais antes de capturas no mesmo nível."
+  [[:get ["health"] health :public]
    [:get ["ready"] ready :public]
    [:get ["metrics"] metrics-text :public]
-   [:get ["login"] users/login-form :public]
-   [:post ["login"] users/login :public]
-   [:post ["logout"] users/logout :public]
+   ;; sessão e conta
+   [:get ["session"] session/show :public]
+   [:post ["session"] session/create :public]
+   [:delete ["session"] session/destroy :logged]
+   [:put ["session" "terminal"] session/choose-terminal :logged]
+   [:put ["account" "password"] management/change-password :logged]
+   [:get ["options"] management/options :logged]
    [:get ["dashboard"] management/dashboard :logged]
-   [:get ["account"] management/account :logged]
-   [:post ["account" "password"] management/change-password :logged]
-   [:get ["register"] register/index :logged]
-   [:post ["register" "open"] register/open :logged]
+   ;; caixa (PDV) do terminal da sessão
+   [:get ["terminals"] register/terminals :logged]
+   [:get ["register"] register/show :logged]
+   [:post ["register"] register/open :logged]
    [:post ["register" "sales"] register/sell :logged]
-   [:get ["register" "sales" :id] register/show-sale :logged]
-   [:post ["register" "sales" :id "pix"] register/confirm-pix :logged]
-   [:post ["register" "sales" :id "cancel"] register/cancel :logged]
    [:post ["register" "movements"] register/post :logged]
    [:get ["register" "closing"] register/closing :logged]
-   [:get ["register" "terminal"] register/terminals :logged]
-   [:post ["register" "terminal"] register/choose-terminal :logged]
-   [:post ["register" "close"] register/close :logged]
-   [:get ["register" :id] register/summary :logged]
+   [:post ["register" "closing"] register/close :logged]
+   [:get ["registers" :id] register/summary :logged]
+   [:get ["sales" :id] register/show-sale :logged]
+   [:post ["sales" :id "pix-confirmation"] register/confirm-pix :logged]
+   [:post ["sales" :id "cancellation"] register/cancel :logged]
+   ;; encomendas
    [:get ["preorders"] preorders/index :logged]
-   [:get ["preorders" "new"] preorders/new :logged]
    [:post ["preorders"] preorders/create :logged]
    [:get ["preorders" :id] preorders/show :logged]
-   [:post ["preorders" :id "status"] preorders/change-status :logged]
+   [:post ["preorders" :id "transitions"] preorders/change-status :logged]
+   ;; gestão
    [:get ["reports"] management/reports :admin]
    [:get ["reports" "sales.csv"] management/sales-csv :admin]
    [:post ["reports" "summary"] management/send-summary :admin]
    [:get ["audit"] management/audit :admin]
+   ;; produtos e estoque
    [:get ["products"] products/index :logged]
-   [:get ["products" "new"] products/new :logged]
    [:post ["products"] products/create :logged]
    [:get ["products" :id] products/show :logged]
-   [:get ["products" :id "edit"] products/edit :logged]
-   [:post ["products" :id] products/update :logged]
-   [:post ["products" :id "delete"] products/delete :admin]
-   [:post ["products" :id "stock"] products/move :logged]
+   [:put ["products" :id] products/update :logged]
+   [:delete ["products" :id] products/delete :admin]
+   [:post ["products" :id "movements"] products/move :logged]
+   ;; pedidos do iFood
    [:get ["orders"] orders/index :logged]
-   [:post ["orders" "simulate"] orders/simulate :logged]
+   [:post ["orders" "simulations"] orders/simulate :logged]
    [:get ["orders" :id] orders/show :logged]
-   [:post ["orders" :id "status"] orders/change-status :logged]
+   [:post ["orders" :id "transitions"] orders/change-status :logged]
+   ;; lojas, terminais, promoções e usuários (admin)
    [:get ["stores"] stores/index :admin]
    [:post ["stores"] stores/create :admin]
    [:post ["stores" :id "terminals"] stores/create-terminal :admin]
-   [:post ["terminals" :id "deactivate"] stores/deactivate-terminal :admin]
+   [:delete ["terminals" :id] stores/deactivate-terminal :admin]
    [:get ["promotions"] promotions/index :admin]
    [:post ["promotions"] promotions/create :admin]
-   [:post ["promotions" :id "toggle"] promotions/toggle :admin]
+   [:put ["promotions" :id "active"] promotions/activate :admin]
    [:get ["users"] users/index :admin]
-   [:get ["users" "new"] users/new :admin]
    [:post ["users"] users/create :admin]
-   [:post ["users" :id "delete"] users/delete :admin]])
+   [:delete ["users" :id] users/delete :admin]])
 
 (defn- logged-user
   [req]
-  (when-let [token (get-in req [:cookies users/session-cookie])]
+  (when-let [token (session/token req)]
     (repo-users/session-user (:db req) token)))
 
-(defn- session-token [req]
-  (get-in req [:cookies users/session-cookie]))
+(def ^:private changes-state #{:post :put :patch :delete})
 
 (defn- valid-csrf? [req]
-  (security/csrf-matches? (session-token req)
-                           (or (get-in req [:headers :x-csrf-token]) (get-in req [:form :_csrf]))))
+  (security/csrf-matches? (session/token req) (get-in req [:headers :x-csrf-token])))
 
 (defn- with-csrf
-  "Devolve o token no header e o injeta nos formulários POST do HTML."
+  "Devolve o token anti-CSRF da sessão no header X-CSRF-Token."
   [req res]
-  (if (and (:user req) (session-token req))
-    (let [token (security/csrf (session-token req))
-          html? (str/starts-with? (str (get-in res [:headers :content-type])) "text/html")
-          res (assoc-in res [:headers :x-csrf-token] token)]
-      (if (and html? (string? (:body res)))
-        (update res :body
-                #(str/replace % #"(<form[^>]*method=\"post\"[^>]*>)"
-                              (fn [[_ opening]]
-                                (str opening "<input type=\"hidden\" name=\"_csrf\" value=\"" token "\">"))))
-        res))
+  (if (and (:user req) (session/token req))
+    (assoc-in res [:headers :x-csrf-token] (security/csrf (session/token req)))
     res))
-
-(defn url-login
-  "Destino do redirecionamento para o login. Sem `next` quando a volta é o
-  destino padrão (/dashboard); nos demais casos a barra fica legível
-  (/login?proximo=/products/1), o que é válido numa query string."
-  [uri]
-  (if (contains? #{"/" "/dashboard"} uri)
-    "/login"
-    (str "/login?next=" (str/replace (URLEncoder/encode (str uri) "UTF-8") "%2F" "/"))))
 
 (defn- dispatch
   "Aplica a rota casada respeitando o controle de acesso e o token anti-CSRF."
   [req {:keys [params access] f :handler}]
   (case (user/authorize access (:user req))
-    :allowed (if (and (= :post (:method req)) (not= :public access) (not (valid-csrf? req)))
-                 (let [reason "Token anti-CSRF ausente ou inválido. Recarregue a página e tente de novo."]
-                   (resp/page req 403 "forbidden" {:message reason} #(view/forbidden (:user req) reason)))
-                 (cache-http/respond (assoc req :params params) f))
-    :login (resp/redirect (url-login (:uri req)))
-    :forbidden (resp/page req 403 "forbidden" {} #(view/forbidden (:user req)))))
+    :allowed (if (and (contains? changes-state (:method req)) (not= :public access) (not (valid-csrf? req)))
+               (resp/error 403 "csrf" "Token anti-CSRF ausente ou inválido. Recarregue a página e tente de novo.")
+               (cache-http/respond (assoc req :params params) f))
+    :login (resp/error 401 "unauthenticated" "Entre com seu e-mail e senha.")
+    :forbidden (resp/error 403 "forbidden" "Esta ação exige o papel de administrador.")))
 
 (defn- serve
   "Resposta da rota casada (ou 404) e o rótulo da rota para as métricas."
   [req]
   (if-let [matched (router/route routes (:method req) (:uri req))]
     [(dispatch req matched) (router/label (:default matched))]
-    [(resp/page req 404 "not-found" {} #(view/not-found (:user req))) "not_found"]))
+    [(resp/error 404 "not-found" "Rota inexistente.") "not_found"]))
 
-(defn- api? [uri]
-  (or (= uri "/api") (str/starts-with? uri "/api/")))
+(def ^:private operations #{"/health" "/ready" "/metrics"})
+
+(defn api-path
+  "Caminho da rota para `uri`: sem o prefixo /api, ou o próprio caminho de
+  operação (/health, /ready, /metrics). nil para qualquer outro caminho."
+  [uri]
+  (cond
+    (= uri "/api") "/"
+    (str/starts-with? uri "/api/") (subs uri 4)
+    (contains? operations uri) uri
+    :else nil))
 
 (defn handler
   "Handler HTTP da aplicação. `ctx`: {:db :events :config}. Mede cada
   requisição respondida (as que lançam viram 500 no servidor, sem métrica)."
   [ctx]
-  (let [api-only (= "true" (System/getenv "BAKERY_API_ONLY"))]
-    (fn [req]
-      (let [start (metrics/now-us)
-            req (request/enrich (merge req ctx))
-            uri (:uri req)
-            api (api? uri)
-            req (if api
-                  (-> req
-                      (assoc :uri (if (= uri "/api") "/" (subs uri 4)))
-                      (assoc-in [:headers :accept] "application/json"))
-                  req)
-            [res route] (cond
-                         (and api-only (not api)
-                              (not (contains? #{"/health" "/ready" "/metrics"} uri)))
-                         [(resp/page (assoc-in req [:headers :accept] "application/json")
-                                       404 "not-found" {} nil) "not_found"]
-                         (:invalid-json? req)
-                         [(resp/page (assoc-in req [:headers :accept] "application/json")
-                                       400 "invalid-request" {:message "Corpo JSON inválido."} nil)
-                          "invalid_request"]
-                         :else (let [req (assoc req :user (logged-user req))
-                                     [res route] (serve req)]
-                                 [(with-csrf req res) route]))
-            destination (get-in res [:headers :location])
-            res (if (and api destination (str/starts-with? destination "/"))
-                  (assoc-in res [:headers :location] (str "/api" destination))
-                  res)]
-        (metrics/observe! route (name (:method req)) (:status res) (- (metrics/now-us) start))
-        res))))
+  (fn [req]
+    (let [start (metrics/now-us)
+          req (request/enrich (merge req ctx))
+          path (api-path (:uri req))
+          [res route] (cond
+                        (nil? path) [(resp/error 404 "not-found" "Rota inexistente.") "not_found"]
+                        (:invalid-json? req) [(resp/error 400 "invalid-json" "Corpo JSON inválido.") "invalid_request"]
+                        :else (let [req (assoc req :uri path :user (logged-user req))
+                                    [res route] (serve req)]
+                                [(with-csrf req res) route]))]
+      (metrics/observe! route (name (:method req)) (:status res) (- (metrics/now-us) start))
+      res)))
