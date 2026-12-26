@@ -13,7 +13,7 @@
    ["America/Cuiaba" "Mato Grosso (MT)"]
    ["America/Campo_Grande" "Mato Grosso do Sul (MS)"]
    ["America/Porto_Velho" "Rondônia (RO)"]
-   ["America/good_vista" "Roraima (RR)"]
+   ["America/Boa_Vista" "Roraima (RR)"]
    ["America/Rio_Branco" "Acre (AC)"]
    ["America/Noronha" "Fernando de Noronha"]])
 

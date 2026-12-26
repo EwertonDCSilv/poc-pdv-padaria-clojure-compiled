@@ -1,5 +1,6 @@
-;; Cache privado no servidor. A autorização ocorre antes deste adaptador;
-;; cookies e páginas fora da lista explícita nunca são armazenados.
+;; Cache privado das respostas JSON no servidor. A autorização ocorre antes
+;; deste adaptador; cookies e recursos fora da lista explícita nunca são
+;; armazenados. A chave separa usuário, papel, terminal, loja, filtros e dia.
 (ns bakery.http.cache
   (:require [clojure.string :as str]
             [bakery.db.postgres :as pg]
@@ -12,7 +13,6 @@
 
 (defn cache-identity [req]
   [:response (:uri req) (vec (sort-by first (:query req)))
-   (str/includes? (get-in req [:headers :accept] "") "application/json")
    (select-keys (:user req) [:id :name :email :role :terminal_id :store_id :store :terminal :current_store_id])
    (format/today)])
 
@@ -46,7 +46,7 @@
 
 (defn respond [req f]
   (if (eligible? req)
-    (pg/with-cache (:db req) [:raw-body-v1 (cache-identity req)] 5000 #(f req)
+    (pg/with-cache (:db req) [:api-body-v2 (cache-identity req)] 5000 #(f req)
                   #(and (keep? %) (map? (:headers %)) (string? (:body %)))
                   [encode decode])
     (f req)))

@@ -3,6 +3,7 @@
  * recomputes every discount when the sale is registered; this only shows the
  * cashier what to expect. Amounts are integer cents.
  */
+import { describePromotion } from './labels.js';
 
 /** True when promotion `p` is valid on `day` (YYYY-MM-DD) at `hour` (0-23). */
 export function effective(p, day, hour) {
@@ -41,5 +42,6 @@ export function applyPromotions(items, promotions, day, hour) {
 /** Rule text of the valid promotion covering a product, for the catalog badge. */
 export function productRule(product, promotions, day, hour) {
   const item = { product_id: product.id, category: product.category };
-  return promotions.find(p => effective(p, day, hour) && covers(p, item))?.rule ?? null;
+  const p = promotions.find(x => effective(x, day, hour) && covers(x, item));
+  return p ? describePromotion(p) : null;
 }

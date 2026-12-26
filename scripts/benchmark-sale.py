@@ -12,7 +12,12 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from resilience import Trial, ROOT
+from resilience import Trial, ROOT, SALE
+
+
+def items(*pairs, **fields):
+    """Corpo de POST /api/register/sales: items [(produto, quantidade)] e campos."""
+    return {"items": [{"product_id": str(p), "quantity": str(q)} for p, q in pairs], **fields}
 
 
 def summarize(data):
@@ -54,8 +59,8 @@ class Comparison(Trial):
           'stock',(SELECT stock FROM store_stock WHERE product_id=1 AND store_id=1))"""))
 
     def open(self, web):
-        assert self.http(web, "/register/terminal", "terminal_id=1")["status"] == 303
-        assert self.http(web, "/register/open", "cash_float=0")["status"] == 303
+        assert self.http(web, "/session/terminal", {"terminal_id": "1"}, method="PUT")["status"] == 200
+        assert self.http(web, "/register", {"cash_float": "0"})["status"] == 201
 
     def checks(self, webs):
         cp = ":".join("/app/lib/" + l.split()[0].rsplit("/", 1)[-1]
@@ -71,17 +76,17 @@ class Comparison(Trial):
         self.sql("""INSERT INTO promotions(name,kind,product_id,buy,pay)
                     VALUES ('Teste seleção','buy_x_pay_y',1,3,2)""")
         cases = [
-            ("no_items", "method=debit", 422),
-            ("ignored_quantities", "q_1=0&q_2=x&q_3=-1&q_4=1.5&method=debit", 422),
-            ("quantity_exceeded", "q_1=1000&method=debit", 422),
-            ("missing_product", "q_999999=1&method=debit", 422),
-            ("basket_with_missing", "q_1=1&q_999999=2&method=debit", 422),
-            ("invalid_cpf", "q_1=1&method=debit&cpf=123", 422),
-            ("invalid_discount", "q_1=1&method=debit&discount=1000", 422),
-            ("insufficient_payment", "q_1=1&method=cash&received=0.01", 422),
-            ("several_items_promotion_cpf", "q_1=3&q_2=2&method=debit&discount=10%25&cpf=52998224725", 303),
-            ("last_duplicate_key", "q_1=1&q_1=3&method=credit", 303),
-            ("ids_with_leading_zeros", "q_01=2&q_1=3&method=cash&received=100", 303),
+            ("no_items", items(method="debit"), 422),
+            ("ignored_quantities", items((1, 0), (2, "x"), (3, -1), (4, 1.5), method="debit"), 422),
+            ("quantity_exceeded", items((1, 1000), method="debit"), 422),
+            ("missing_product", items((999999, 1), method="debit"), 422),
+            ("basket_with_missing", items((1, 1), (999999, 2), method="debit"), 422),
+            ("invalid_cpf", items((1, 1), method="debit", cpf="123"), 422),
+            ("invalid_discount", items((1, 1), method="debit", discount="1000"), 422),
+            ("insufficient_payment", items((1, 1), method="cash", received="0.01"), 422),
+            ("several_items_promotion_cpf", items((1, 3), (2, 2), method="debit", discount="10%", cpf="52998224725"), 201),
+            ("last_duplicate_item", items((1, 1), (1, 3), method="credit"), 201),
+            ("ids_with_leading_zeros", items(("01", 2), (1, 3), method="cash", received="100"), 201),
         ]
         self.data["equivalence"] = []
         for name, form, expected in cases:
@@ -92,9 +97,9 @@ class Comparison(Trial):
                 assert response["status"] == expected, (name, self.summary(response))
                 if expected == 422:
                     assert self.counters() == before, name
-                    results.append(json.loads(response["body"])["data"]["errors"])
+                    results.append(json.loads(response["body"])["errors"])
                 else:
-                    sale = int(re.search(r"/register/sales/(\d+)", response["headers"]["location"])[1])
+                    sale = int(json.loads(response["body"])["sale"]["id"])
                     results.append(json.loads(self.sql(f"""SELECT json_build_object(
                       'sale',(SELECT row_to_json(v) FROM (SELECT subtotal,total,discount,
                         promotion_discount,method,status,cpf,received,change_due FROM sales WHERE id={sale}) v),
@@ -107,14 +112,14 @@ class Comparison(Trial):
         self.sql("UPDATE store_stock SET stock=0 WHERE product_id=2")
         for web in webs:
             before = self.counters()
-            assert self.http(web, "/register/sales", "q_1=1&q_2=1&method=debit")["status"] == 422
+            assert self.http(web, "/register/sales", items((1, 1), (2, 1), method="debit"))["status"] == 422
             assert self.counters() == before, "rollback de cesta sem estoque"
         self.sql("UPDATE store_stock SET stock=100000 WHERE product_id=2")
         self.sql("ALTER TABLE outbox ADD CONSTRAINT test_sale_rollback CHECK (false) NOT VALID")
         try:
             for web in webs:
                 before = self.counters()
-                assert self.http(web, "/register/sales", "q_1=1&method=debit")["status"] == 500
+                assert self.http(web, "/register/sales", SALE)["status"] == 500
                 assert self.counters() == before, "rollback após falha na outbox"
         finally:
             self.sql("ALTER TABLE outbox DROP CONSTRAINT test_sale_rollback")
@@ -123,16 +128,16 @@ class Comparison(Trial):
             self.open(webs[0])
             before = self.counters()
             with concurrent.futures.ThreadPoolExecutor(2) as pool:
-                sale = pool.submit(self.http, webs[1], "/register/sales", "q_1=1&method=debit")
-                close = pool.submit(self.http, webs[0], "/register/close", "counted=0")
+                sale = pool.submit(self.http, webs[1], "/register/sales", SALE)
+                close = pool.submit(self.http, webs[0], "/register/closing", {"counted": "0"})
                 sold, closed = sale.result(), close.result()
-            assert sold["status"] == closed["status"] == 303
-            ok = "/register/sales/" in sold["headers"]["location"]
+            assert closed["status"] == 201 and sold["status"] in (201, 409), (sold, closed)
+            ok = sold["status"] == 201
             after = self.counters()
             assert after["sales"] - before["sales"] == int(ok)
             assert after["stock"] - before["stock"] == -int(ok)
-            late = self.http(webs[1], "/register/sales", "q_1=1&method=debit")
-            assert late["headers"]["location"].endswith("msg=no-register")
+            late = self.http(webs[1], "/register/sales", SALE)
+            assert late["status"] == 409 and json.loads(late["body"])["error"] == "no-register", self.summary(late)
         self.data["rollback_and_races"] = {"stock": True, "outbox": True, "closing_races": 3}
         self.open(webs[0])
         print("ok: JDBC, equivalência HTTP, promoções, CPF, duplicados, rollback e corridas", flush=True)
@@ -158,8 +163,8 @@ class Comparison(Trial):
             connection = http.client.HTTPConnection("127.0.0.1", web["port"], timeout=12)
             try:
                 while time.perf_counter() < end:
-                    r = self.http(web, "/register/sales", "q_1=1&method=debit", connection=connection)
-                    assert r["status"] == 303 and "/register/sales/" in r["headers"].get("location", ""), self.summary(r)
+                    r = self.http(web, "/register/sales", SALE, connection=connection)
+                    assert r["status"] == 201, self.summary(r)
                     responses.append(r["ms"])
             finally:
                 connection.close()

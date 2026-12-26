@@ -20,11 +20,12 @@ TLS (`rediss://`). Não grave credenciais no repositório.
 |---|---|---|
 | Repositório | Produtos por busca e por ID | 30 s |
 | Consulta do painel | Cinco produtos mais vendidos nos últimos 30 dias | 60 s |
-| Respostas HTTP | GET autenticado de `/products`, `/products/:id`, `/orders`, `/orders/:id`, `/dashboard` e `/reports` | 5 s |
+| Respostas HTTP | GET autenticado de `/api/products`, `/api/products/:id`, `/api/orders`, `/api/orders/:id`, `/api/dashboard` e `/api/reports` | 5 s |
 
 O cache HTTP é privado no servidor: autorização e consulta da sessão ocorrem
 em toda requisição. A identidade inclui usuário, papel, loja, terminal,
-filtros ordenados, dia e representação HTML/JSON. Apenas respostas 200 sem
+filtros ordenados e dia; desde a separação do front a API só responde JSON,
+então não há mais variação por representação. Apenas respostas 200 sem
 `Set-Cookie` são armazenadas. O navegador continua recebendo `no-store`.
 Senhas, tokens e respostas de login não entram no cache.
 
@@ -125,7 +126,7 @@ contenção de lock com `lock_timeout` de 100 ms. O teste cria tabela, terminal
 e caixa próprios e remove esses dados no fim. Chaves de teste expiram.
 
 `cache-http-smoke` usa dois processos web reais: confere acerto Redis,
-separação HTML/JSON, atualização visível pela outra instância e três corridas
+resposta JSON `no-store`, atualização visível pela outra instância e três corridas
 de venda contra fechamento no mesmo terminal, comparando totais e estoque.
 Usa Python 3 (biblioteca padrão). `docker-cache-http-smoke` executa o mesmo
 roteiro com duas instâncias em containers. O teste desativa seu terminal e

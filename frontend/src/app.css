@@ -309,3 +309,10 @@ small.promo{display:block;color:#9d731b;font-size:10px;margin-top:2px}
     background: #10251e68;
   }
 }
+/* API REST: formulários de ação e avisos */
+.inline-form{margin:0;display:inline-flex}
+td .inline-form .btn{padding:6px 10px;font-size:10px}
+.flash,.alert{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.flash-close{border:0;background:transparent;color:inherit;font-size:16px;line-height:1;cursor:pointer;padding:0 4px;opacity:.7}
+.flash-close:hover{opacity:1}
+form[data-pending] button[type=submit]{opacity:.6;cursor:wait}

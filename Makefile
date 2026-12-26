@@ -55,9 +55,10 @@ help:
 	@echo "make psql            psql dentro do container"
 	@echo "make compiler        prepara o compilador (imagem do GHCR + JDK) e mostra a versão"
 	@echo "make build           compila web, worker, tarefas e simulador em target/"
-	@echo "make run             serve o painel em http://127.0.0.1:8080"
+	@echo "make run             sobe a API JSON em http://127.0.0.1:8080 (só /api)"
 	@echo "make frontend        gera JS e CSS estáticos com React"
-	@echo "make frontend-dev    recompila o front ao editar (use junto com make run)"
+	@echo "make frontend-dev    painel React em http://127.0.0.1:5173, recompila ao editar e"
+	@echo "                     repassa /api para o make run (API_URL muda o destino)"
 	@echo "make worker          consome ifood.orders e grava no banco (Ctrl+C encerra)"
 	@echo "make jobs            entrega a outbox (Kafka + e-mail), lembretes e tarefas diárias"
 	@echo "                     e-mails enviados: http://127.0.0.1:8025 (Mailpit)"
@@ -124,14 +125,14 @@ frontend: frontend/node_modules/.package-lock.json
 	npm --prefix frontend run build
 
 frontend-dev: frontend/node_modules/.package-lock.json
-	npm --prefix frontend run dev
+	node frontend/dev-server.mjs
 
 compiler:
 	@echo "CLJN=$(CLJN)"
 	@$(CLJN) --help | head -1
 	@$(if $(findstring clojure-native-docker.sh,$(CLJN)),grep -o 'ghcr.io/[^ ]*' docker/compiler.Dockerfile)
 
-build: frontend $(WEB) $(WORKER) $(JOBS) $(SIM)
+build: $(WEB) $(WORKER) $(JOBS) $(SIM)
 
 $(WEB): $(SOURCES) $(DEPS) $(COMPILER)
 	$(call compile,src/bakery/main.clj,$@)
@@ -145,7 +146,7 @@ $(SIM): $(SOURCES) $(DEPS) $(COMPILER)
 $(JOBS): $(SOURCES) $(DEPS) $(COMPILER)
 	$(call compile,src/bakery/jobs.clj,$@)
 
-run: frontend $(WEB)
+run: $(WEB)
 	$(WEB)
 
 worker: $(WORKER)

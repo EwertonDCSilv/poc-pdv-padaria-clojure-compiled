@@ -32,6 +32,16 @@ def cmd(args, timeout=45, check=True):
     return p
 
 
+OPERATIONS = ("/health", "/ready", "/metrics")
+SALE = {"items": [{"product_id": "1", "quantity": "1"}], "method": "debit"}
+LOGIN = {"email": "test@resilience.local", "password": "EnsaioLocal123"}
+
+
+def api_path(path):
+    """Caminho no servidor: a API fica sob /api; operação fica na raiz."""
+    return path if path.split("?", 1)[0] in OPERATIONS else "/api" + path
+
+
 def csrf(cookie):
     """Token anti-CSRF da sessão "bakery_session=<hex>" (bakery.util.security/csrf)."""
     return hashlib.sha256(b"csrf:" + bytes.fromhex(cookie.split("=", 1)[1])).hexdigest()
@@ -77,18 +87,22 @@ class Trial:
         return self.docker("exec", self.pg, "psql", "-X", "-tA", "-v", "ON_ERROR_STOP=1",
                            "-U", "bakery", "-d", "bakery", "-c", sql).stdout.strip()
 
-    def http(self, web, path="/health", data=None, timeout=8, auth=True, connection=None):
+    def http(self, web, path="/health", data=None, timeout=8, auth=True, connection=None, method=None):
+        """Chamada à API JSON: `data` (dict) vai como corpo JSON; sem `method`,
+        GET sem corpo e POST com corpo."""
         start = time.perf_counter()
+        method = method or ("GET" if data is None else "POST")
         headers = {"Accept": "application/json", "Connection": "keep-alive" if connection else "close"}
         if auth and self.cookie:
             headers["Cookie"] = self.cookie
-            if data is not None:
+            if method != "GET":
                 headers["X-CSRF-Token"] = csrf(self.cookie)
-        if data is not None:
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        body = None if data is None else json.dumps(data)
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         c = connection or http.client.HTTPConnection("127.0.0.1", web["port"], timeout=timeout)
         try:
-            c.request("GET" if data is None else "POST", path, body=data, headers=headers)
+            c.request(method, api_path(path), body=body, headers=headers)
             r = c.getresponse()
             body = r.read().decode(errors="replace")
             return {"status": r.status, "ms": round((time.perf_counter()-start)*1000, 2),
@@ -161,8 +175,8 @@ class Trial:
                                "--save", "", "--appendonly", "no"])
         self.wait(lambda: self.docker("exec", self.pg, "pg_isready", "-h", "127.0.0.1", "-U", "bakery", check=False).returncode == 0)
         a = self.new_web()
-        r = self.http(a, "/login", "email=test%40resilience.local&password=EnsaioLocal123", auth=False)
-        assert r["status"] == 303, self.summary(r)
+        r = self.http(a, "/session", LOGIN, auth=False)
+        assert r["status"] == 200, self.summary(r)
         self.cookie = r["headers"]["set-cookie"].split(";", 1)[0]
         self.sql("""INSERT INTO products(name,category,price,minimum_stock)
                     SELECT 'Produto teste '||g, 'Doces', 2.50, 10 FROM generate_series(1,495) g;
@@ -294,7 +308,7 @@ end
         r = cmd(["wrk", "-t", str(min(2, connections)), "-c", str(connections), "-d", str(self.args.duration)+"s",
                  "--timeout", "3s", "--latency", "-s", str(lua), "-H", "Accept: application/json",
                  "-H", "Connection: "+self.args.connection,
-                 "-H", "Cookie: "+self.cookie, f"http://127.0.0.1:{web['port']}{path}"],
+                 "-H", "Cookie: "+self.cookie, f"http://127.0.0.1:{web['port']}{api_path(path)}"],
                 timeout=self.args.duration+15, check=False)
         (self.output / (name+".txt")).write_text(r.stdout+r.stderr)
         m = re.search(r"MEDICAO (\{.*\})", r.stdout)
@@ -505,8 +519,8 @@ end
         self.docker("stop","-t","1",self.pg)
         start=time.perf_counter()
         try:
-            failures={p:self.summary(self.http(a,p,timeout=3,auth=False if p in ("/health","/ready","/login") else True))
-                    for p in ["/health","/ready","/products","/login"]}
+            failures={p:self.summary(self.http(a,p,timeout=3,auth=p not in ("/health","/ready","/session")))
+                    for p in ["/health","/ready","/products","/session"]}
         finally:
             self.docker("start",self.pg)
         self.wait(lambda:self.http(a,"/ready",timeout=1,auth=False)["status"]==200)
@@ -526,7 +540,7 @@ end
         a=self.webs[0]
         p,app=self.block_product(4)
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
-            f=pool.submit(self.http,a,"/products/1/stock","kind=inbound&quantity=1&reason=resilience")
+            f=pool.submit(self.http,a,"/products/1/movements",{"kind":"inbound","quantity":"1","reason":"resilience"})
             self.wait(lambda:int(self.sql(f"SELECT count(*) FROM pg_stat_activity WHERE application_name<>'{app}' AND wait_event_type='Lock'"))>0)
             health=self.http(a,timeout=8,auth=False)
             write=f.result()
@@ -536,18 +550,23 @@ end
     def kafka_failure(self):
         a=self.webs[0]
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
-            f=pool.submit(self.http,a,"/orders/simulate","")
+            f=pool.submit(self.http,a,"/orders/simulations",{})
             time.sleep(.4)
             health=self.http(a,timeout=8,auth=False)
             r=f.result()
-        self.event("kafka_unavailable", response=self.summary(r),destination=r.get("headers",{}).get("location"),
+        error=None
+        try:
+            error=json.loads(r.get("body") or "{}").get("error")
+        except ValueError:
+            pass
+        self.event("kafka_unavailable", response=self.summary(r),error=error,
                     parallel_health=self.summary(health))
 
     def protocol(self):
         a=self.webs[0]
         cases={"invalid_method":b"BOGUS /health HTTP/1.1\r\nHost: localhost\r\n\r\n",
                "invalid_line":b"isto nao e HTTP\r\n\r\n",
-               "content_length_negative":b"POST /login HTTP/1.1\r\nHost: localhost\r\nContent-Length: -1\r\n\r\n",
+               "content_length_negative":b"POST /api/session HTTP/1.1\r\nHost: localhost\r\nContent-Length: -1\r\n\r\n",
                "header_above_64k":b"GET /health HTTP/1.1\r\nHost: localhost\r\nX-Longo: "+b"a"*70000+b"\r\n\r\n"}
         for name,payload in cases.items():
             start=time.perf_counter()
@@ -562,7 +581,7 @@ end
                         after=self.summary(self.http(a,auth=False)))
         for name,parts in {
             "get_fragmented": [b"GET /health HTTP/1.1\r\nHost: localhost\r\n", b"\r\n"],
-            "post_fragmented": [b"POST /login HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 11\r\n\r\nemail=", b"x&z=1"],
+            "post_fragmented": [b"POST /api/session HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"email\":", b"1}"],
         }.items():
             try:
                 with socket.create_connection(("127.0.0.1",a["port"]),timeout=3) as s:
@@ -584,7 +603,7 @@ end
         for _ in range(80):
             try:
                 s=socket.create_connection(("127.0.0.1",a["port"]),timeout=.2)
-                s.sendall(b"GET /products HTTP/1.1\r\nHost: localhost\r\nCookie: "+self.cookie.encode()+b"\r\n\r\n")
+                s.sendall(b"GET /api/products HTTP/1.1\r\nHost: localhost\r\nCookie: "+self.cookie.encode()+b"\r\n\r\n")
                 s.setsockopt(socket.SOL_SOCKET,socket.SO_LINGER,struct.pack("ii",1,0))
                 s.close()
             except OSError:
@@ -600,8 +619,8 @@ end
 
     def transaction_death(self):
         a=self.webs[0]
-        assert self.http(a,"/register/terminal","terminal_id=1")["status"]==303
-        assert self.http(a,"/register/open","cash_float=0")["status"]==303
+        assert self.http(a,"/session/terminal",{"terminal_id":"1"},method="PUT")["status"]==200
+        assert self.http(a,"/register",{"cash_float":"0"})["status"]==201
         query="""SELECT json_build_object('sales',(SELECT count(*) FROM sales),
                     'items',(SELECT count(*) FROM sale_items),'stock',(SELECT stock FROM store_stock WHERE product_id=1 AND store_id=1),
                     'outbox',(SELECT count(*) FROM outbox),'audit',(SELECT count(*) FROM audit))"""
@@ -609,7 +628,7 @@ end
         p,app=self.block_product(10)
         try:
             with concurrent.futures.ThreadPoolExecutor(1) as pool:
-                f=pool.submit(self.http,a,"/register/sales","q_1=1&method=debit",timeout=12)
+                f=pool.submit(self.http,a,"/register/sales",SALE,timeout=12)
                 self.wait(lambda:int(self.sql(f"SELECT count(*) FROM pg_stat_activity WHERE application_name<>'{app}' AND wait_event_type='Lock'"))>0)
                 self.docker("kill",a["name"])
                 response=f.result()
@@ -631,15 +650,15 @@ end
         a=self.webs[0]
         start=time.perf_counter()
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
-            rs=list(pool.map(lambda _:self.http(a,"/login","email=test%40resilience.local&password=EnsaioLocal123",auth=False),range(24)))
+            rs=list(pool.map(lambda _:self.http(a,"/session",LOGIN,auth=False),range(24)))
         lat=sorted(r["ms"] for r in rs)
         self.event("24_logins_8_clients",rps=round(len(rs)/(time.perf_counter()-start),2),
                     p50_ms=lat[len(lat)//2],p99_ms=lat[-1],status={str(s):sum(r["status"]==s for r in rs) for s in {r["status"] for r in rs}})
 
     def sales_load(self):
         a=self.webs[0]
-        assert self.http(a,"/register/terminal","terminal_id=1")["status"]==303
-        self.http(a,"/register/open","cash_float=0")
+        assert self.http(a,"/session/terminal",{"terminal_id":"1"},method="PUT")["status"]==200
+        self.http(a,"/register",{"cash_float":"0"})
         query="""SELECT json_build_object('sales',(SELECT count(*) FROM sales),
                     'stock',(SELECT stock FROM store_stock WHERE product_id=1 AND store_id=1),
                     'outbox',(SELECT count(*) FROM outbox),'audit',(SELECT count(*) FROM audit))"""
@@ -652,8 +671,8 @@ end
                 connection=http.client.HTTPConnection("127.0.0.1",a["port"],timeout=8) if self.args.connection=="keep-alive" else None
                 try:
                     while time.perf_counter()<end:
-                        r=self.http(a,"/register/sales","q_1=1&method=debit",connection=connection)
-                        samples.append({**self.summary(r),"sale":r["status"]==303 and bool(re.match(r"/register/sales/\d+\?",r.get("headers",{}).get("location","")))})
+                        r=self.http(a,"/register/sales",SALE,connection=connection)
+                        samples.append({**self.summary(r),"sale":r["status"]==201})
                 finally:
                     if connection:
                         connection.close()
@@ -677,8 +696,8 @@ end
     def mixed(self):
         """Leitura saturada com cinco sales/s oferecidas no mesmo web."""
         a=self.webs[0]
-        self.http(a,"/register/terminal","terminal_id=1")
-        self.http(a,"/register/open","cash_float=0")
+        self.http(a,"/session/terminal",{"terminal_id":"1"},method="PUT")
+        self.http(a,"/register",{"cash_float":"0"})
         for _ in range(3):
             self.http(a,"/products")
         before=self.http(a,"/metrics",auth=False).get("body","")
@@ -688,7 +707,7 @@ end
             next=start
             rs=[]
             while time.perf_counter()<end:
-                rs.append(self.http(a,"/register/sales","q_1=1&method=debit"))
+                rs.append(self.http(a,"/register/sales",SALE))
                 next+=.2
                 time.sleep(max(0,next-time.perf_counter()))
             return rs
@@ -701,7 +720,7 @@ end
         def counter(text,name):
             m=re.search(r"^bakery_cache_"+name+r"_total (\d+)$",text,re.M)
             return int(m[1]) if m else 0
-        ok=sum(v["status"]==303 and "/register/sales/" in v.get("headers",{}).get("location","") for v in sales)
+        ok=sum(v["status"]==201 for v in sales)
         lat=sorted(v["ms"] for v in sales)
         r.update({"writes_offered_s":5,"confirmed_sales":ok,"sales_s":round(ok/duration,2),
                   "sales_p99_ms":lat[-1] if lat else None,

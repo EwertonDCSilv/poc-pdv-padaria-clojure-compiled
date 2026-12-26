@@ -1,39 +1,72 @@
-export function apiUrl(url) {
-  const origin = globalThis.location?.origin ?? 'http://localhost';
-  const target = new URL(url, origin);
-  if (target.origin !== origin) throw new Error('Endereço fora do painel.');
-  target.pathname = '/api' + target.pathname;
-  return target;
+// Cliente da API JSON do servidor (tudo sob /api). O front decide a navegação:
+// a API só responde recursos e status HTTP, nunca redireciona.
+
+/** Erro de uma resposta 4xx/5xx: `status`, `code` (campo error) e `errors` (422). */
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.message || defaultMessage(status));
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = body?.error ?? null;
+    this.errors = body?.errors ?? {};
+    this.body = body ?? null;
+  }
 }
 
-// Token anti-CSRF da sessão, devolvido pelo servidor em toda resposta de
-// usuário logado e reenviado em todo POST.
-let csrfToken = null;
+function defaultMessage(status) {
+  if (status === 401) return 'Sua sessão terminou. Entre de novo.';
+  if (status === 403) return 'Esta ação exige o papel de administrador.';
+  if (status === 404) return 'Não encontrado.';
+  if (status === 422) return 'Confira os campos destacados.';
+  if (status >= 500) return 'Erro no servidor. Tente de novo em instantes.';
+  return 'Não foi possível concluir a ação.';
+}
 
-export async function requestPage(url, init = {}) {
-  const { body, ...options } = init;
-  const headers = new Headers(options.headers);
-  headers.set('Accept', 'application/json');
-  if (csrfToken && (options.method ?? 'GET').toUpperCase() !== 'GET') {
-    headers.set('X-CSRF-Token', csrfToken);
+/** URL absoluta de um caminho da API ("/products?q=pão" -> /api/products?q=pão). */
+export function apiUrl(path) {
+  const origin = globalThis.location?.origin ?? 'http://localhost';
+  const target = new URL(path, origin);
+  if (target.origin !== origin) throw new Error('Endereço fora do painel.');
+  target.pathname = '/api' + (target.pathname === '/' ? '' : target.pathname);
+  return target.href;
+}
+
+// Token anti-CSRF da sessão: vem no corpo de /api/session e no header
+// X-CSRF-Token das respostas autenticadas; vai em toda escrita.
+let csrfToken = null;
+let unauthenticated = null;
+
+export function setCsrfToken(token) { csrfToken = token || null; }
+
+/** Função chamada quando a API responde 401 unauthenticated (sessão expirou). */
+export function onUnauthenticated(fn) { unauthenticated = fn; }
+
+/**
+ * Chama a API. `body` (objeto) vai como JSON. Devolve {status, data}; data é
+ * null em 202/204. Respostas de erro viram ApiError.
+ */
+export async function api(path, { method = 'GET', body, signal } = {}) {
+  const headers = new Headers({ Accept: 'application/json' });
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  if (method !== 'GET' && csrfToken) headers.set('X-CSRF-Token', csrfToken);
+  let response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method, headers, signal, credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    throw new ApiError(0, { message: 'Sem conexão com o servidor.' });
   }
-  if (body instanceof URLSearchParams) {
-    headers.set('Content-Type', 'application/json');
+  const token = response.headers.get('x-csrf-token');
+  if (token) csrfToken = token;
+  const json = response.headers.get('content-type')?.includes('application/json');
+  const data = json && response.status !== 204 ? await response.json() : null;
+  if (!response.ok) {
+    if (response.status === 401 && data?.error === 'unauthenticated' && unauthenticated) unauthenticated();
+    throw new ApiError(response.status, data);
   }
-  const response = await fetch(apiUrl(url).href, {
-    ...options,
-    body: body instanceof URLSearchParams ? JSON.stringify(Object.fromEntries(body)) : body,
-    credentials: 'same-origin',
-    headers,
-  });
-  const newToken = response.headers.get('x-csrf-token');
-  if (newToken) csrfToken = newToken;
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Não foi possível carregar os dados do servidor.');
-  }
-  const page = await response.json();
-  if (!page.page || !page.data) throw new Error('O servidor retornou uma resposta inválida.');
-  const destination = new URL(response.url);
-  if (destination.pathname.startsWith('/api/')) destination.pathname = destination.pathname.slice(4);
-  return { page, status: response.status, url: destination.href };
+  if (data?.csrf_token) csrfToken = data.csrf_token;
+  return { status: response.status, data };
 }

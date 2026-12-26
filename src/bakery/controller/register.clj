@@ -4,16 +4,15 @@
 ;;
 ;; O PDV trabalha num terminal (caixa físico) de uma loja, guardado na sessão.
 ;; Com um único terminal ativo na rede, ele é escolhido sozinho; com vários, a
-;; pessoa escolhe em /register/terminal. Cada terminal tem o próprio caixa.
+;; API responde 409 terminal-required até a escolha em PUT
+;; /api/session/terminal. Cada terminal tem o próprio caixa.
 (ns bakery.controller.register
   (:require [clojure.string :as str]
             [bakery.controller.products :refer [id-param]]
-            [bakery.controller.users :as users]
+            [bakery.controller.session :as session]
             [bakery.util.money :as d]
             [bakery.util.documents :as documents]
             [bakery.http.response :as resp]
-            [bakery.model.promotion :as promotion]
-            [bakery.model.sale :as sale]
             [bakery.util.pix :as pix]
             [bakery.util.qrcode :as qrcode]
             [bakery.repository.register :as repo]
@@ -23,43 +22,14 @@
             [bakery.repository.users :as repo-users]
             [bakery.repository.sales :as sales]
             [bakery.services.register :as service]
-            [bakery.services.sales :as service-sales]
-            [bakery.view.register :as view]
-            [bakery.view.products :as view-products]))
-
-(def messages
-  {"opened" "Caixa aberto. Boas vendas!"
-   "recorded" "Venda registrada."
-   "pix-confirmed" "Pagamento PIX confirmado."
-   "cancelled" "Venda cancelada e estoque devolvido."
-   "withdrawal" "Sangria registrada."
-   "deposit" "Suprimento registrado."
-   "closed" "Caixa fechado. O resumo vai por e-mail para o gerente."
-   "terminal" "Terminal escolhido."
-   "already-open" "Este terminal já tem um caixa aberto."
-   "invalid-terminal" "Escolha um terminal ativo."
-   "no-register" "Abra o caixa antes de vender."
-   "conflict" "A venda mudou enquanto você agia; confira e tente de novo."
-   "invalid-movement" "Sangria/suprimento: informe um valor maior que zero e o motivo."
-   "pix-pending" "Há vendas PIX pendentes: confirme ou cancele antes de fechar."
-   "invalid-float" "Fundo de troco inválido: use números, como 100,00."
-   "invalid-count" "Informe o dinheiro contado na gaveta, como 150,00."})
-
-(def ^:private alerts
-  #{"already-open" "invalid-terminal" "no-register" "conflict" "invalid-movement" "pix-pending" "invalid-float" "invalid-count"})
-
-(defn- with-message
-  [data req]
-  (let [m (get-in req [:query :msg])]
-    (assoc data :msg m :message (get messages m) :alert (contains? alerts m))))
-
-(defn- screen-methods [] (mapv (fn [[v r]] {:value v :label r}) sale/payment-methods))
+            [bakery.services.sales :as service-sales]))
 
 (def ^:private reconciliation service/reconciliation)
 
-;; ------------------------------------------------------------ terminal
+(defn- no-register []
+  (resp/conflict "no-register" "Abra o caixa antes de vender."))
 
-(defn- token [req] (get-in req [:cookies users/session-cookie]))
+;; ------------------------------------------------------------ terminal
 
 (defn- session-terminal
   "Terminal do PDV desta sessão ({:id :name :store_id :store}), ou nil. Sem
@@ -71,15 +41,15 @@
       (let [active (stores/active-terminals (:db req))]
         (when (= 1 (count active))
           (let [t (first active)]
-            (repo-users/choose-terminal! (:db req) (token req) (:id t))
+            (repo-users/choose-terminal! (:db req) (session/token req) (:id t))
             (select-keys t [:id :name :store_id :store])))))))
 
 (defn- with-terminal
-  "Chama (f terminal) ou leva à escolha do terminal."
+  "Chama (f terminal) ou responde 409 terminal-required."
   [req f]
   (if-let [t (session-terminal req)]
     (f t)
-    (resp/redirect "/register/terminal")))
+    (resp/conflict "terminal-required" "Escolha o terminal deste PDV.")))
 
 (defn- opened
   "Caixa aberto no terminal da sessão, ou nil."
@@ -88,91 +58,139 @@
     (repo/opened (:db req) (:id t))))
 
 (defn terminals
-  "GET /register/terminal — escolha do terminal deste PDV."
+  "GET /api/terminals — terminais ativos da rede, para a escolha do PDV, e o
+  terminal atual da sessão."
   [req]
-  (let [data (with-message {:terminals (stores/active-terminals (:db req))
-                             :current (:terminal_id (:user req))}
-                            req)]
-    (resp/page req 200 "register-terminal" data #(view/terminals (:user req) data))))
+  (resp/ok {:terminals (stores/active-terminals (:db req))
+            :current (:terminal_id (:user req))}))
 
-(defn choose-terminal
-  "POST /register/terminal (terminal_id) — grava o terminal na sessão."
-  [req]
-  (let [id (some->> (get-in req [:form :terminal_id]) str (re-matches #"\d{1,18}") Long/parseLong)
-        t (when id (stores/terminal (:db req) id))]
-    (if (and t (:active t))
-      (do (repo-users/choose-terminal! (:db req) (token req) (:id t))
-          (resp/redirect "/register?msg=terminal"))
-      (resp/redirect "/register/terminal?msg=invalid-terminal"))))
+;; ------------------------------------------------------------ caixa
 
-;; ------------------------------------------------------------ promoções
+(defn- pos-data
+  "Tudo que o PDV precisa com o caixa `register` aberto."
+  [db register]
+  {:register register
+   :products (products/list-all db (:store_id register) "")
+   :promotions (promotions/active db)
+   :now (service-sales/now)
+   :reconciliation (reconciliation db register nil)
+   :movements (repo/movements db (:id register))
+   :sales (sales/recent db (:id register) 8)})
 
-(defn- pos-promotions
-  "Promoções ativas com a regra em texto, para o PDV e a prévia no React."
-  [db]
-  (mapv #(assoc % :rule (promotion/describe %)) (promotions/active db)))
-
-;; ------------------------------------------------------------ páginas
-
-(defn- pos-page
-  [req status register extra]
-  (let [db (:db req)
-        data (with-message (merge {:register register
-                                    :products (products/list-all db (:store_id register) "")
-                                    :promotions (pos-promotions db)
-                                    :now (service-sales/now)
-                                    :payment_methods (screen-methods)
-                                    :reconciliation (reconciliation db register nil)
-                                    :movements (repo/movements db (:id register))
-                                    :sales (sales/recent db (:id register) 8)
-                                    :fields {} :errors {}}
-                                   extra)
-                            req)]
-    (resp/page req status "register" data #(view/pdv (:user req) data))))
-
-(defn index
-  "GET /register — PDV quando o terminal tem caixa aberto; senão, abertura e
-  histórico da loja."
+(defn show
+  "GET /api/register — o caixa do terminal da sessão: aberto, com catálogo,
+  promoções e conferência; ou fechado (register null), com os últimos
+  fechamentos da loja."
   [req]
   (with-terminal
    req
    (fn [t]
-     (if-let [c (repo/opened (:db req) (:id t))]
-       (pos-page req 200 c {})
-       (let [data (with-message {:terminal t :history (repo/history (:db req) (:store_id t) 10)} req)]
-         (resp/page req 200 "closed-register" data #(view/closed (:user req) data)))))))
+     (let [db (:db req)]
+       (resp/ok (assoc (if-let [c (repo/opened db (:id t))]
+                         (pos-data db c)
+                         {:register nil :history (repo/history db (:store_id t) 10)})
+                       :terminal t))))))
 
 (defn open
-  "POST /register/open (fundo) — abre o caixa do terminal da sessão."
+  "POST /api/register {cash_float} — abre o caixa do terminal da sessão; 409
+  se ele já está aberto."
   [req]
   (with-terminal
    req
    (fn [t]
-     (let [text (str/trim (str (get-in req [:form :cash_float])))
+     (let [text (str/trim (str (get-in req [:input :cash_float])))
            cash_float (if (str/blank? text) d/zero (d/normalize text))]
-       (if (nil? cash_float)
-         (resp/redirect "/register?msg=invalid-float")
-         (if (= :already-open (service/open! (:db req) (:user req) t cash_float))
-           (resp/redirect "/register?msg=already-open")
-           (resp/redirect "/register?msg=opened")))))))
+       (cond
+         (nil? cash_float) (resp/invalid {:cash_float "Fundo de troco inválido: use números, como 100,00."})
+         (= :already-open (service/open! (:db req) (:user req) t cash_float))
+         (resp/conflict "already-open" "Este terminal já tem um caixa aberto.")
+         :else (resp/created {:register (repo/opened (:db req) (:id t))}))))))
+
+(defn- sale-form
+  "Campos que bakery.model.sale espera (q_<id>, discount, method, received,
+  cpf) a partir do corpo {items: [{product_id, quantity}], ...}."
+  [input]
+  (reduce (fn [acc {:keys [product_id quantity]}]
+            (if (re-matches #"\d{1,18}" (str product_id))
+              (assoc acc (keyword (str "q_" product_id)) (str quantity))
+              acc))
+          (select-keys input [:discount :method :received :cpf])
+          (if (vector? (:items input)) (:items input) [])))
 
 (defn sell
-  "POST /register/sales — campos q_<id>, desconto, forma e recebido."
+  "POST /api/register/sales {items, discount, method, received, cpf} — 201
+  com a venda; 422 com erros (inclusive estoque insuficiente)."
   [req]
   (let [t (session-terminal req)
-        r (if t (service-sales/sell! (:db req) (:user req) (:id t) (:form req)) :no-register)]
+        r (if t (service-sales/sell! (:db req) (:user req) (:id t) (sale-form (:input req))) :no-register)]
     (cond
-      (= :no-register r) (resp/redirect "/register?msg=no-register")
-      (:id r) (resp/redirect (str "/register/sales/" (:id r) "?msg=recorded"))
-      :else (if-let [c (opened req)]
-              (pos-page req 422 c {:errors (:errors r) :fields (:form req)})
-              (resp/redirect "/register?msg=no-register")))))
+      (= :no-register r) (no-register)
+      (:id r) (resp/created {:sale (sales/fetch (:db req) (:id r))})
+      :else (resp/invalid (:errors r)))))
+
+(defn post
+  "POST /api/register/movements {kind withdrawal|deposit, value, reason}."
+  [req]
+  (let [{:keys [kind value reason]} (:input req)
+        amount (d/normalize value)
+        reason (str/trim (str reason))
+        c (opened req)
+        errors (cond-> {}
+                 (not (contains? service/movement-kinds kind)) (assoc :kind "Escolha sangria ou suprimento.")
+                 (or (nil? amount) (not (d/positive? amount))) (assoc :value "Informe um valor maior que zero.")
+                 (str/blank? reason) (assoc :reason "Informe o motivo."))]
+    (cond
+      (nil? c) (no-register)
+      (seq errors) (resp/invalid errors)
+      (service/post! (:db req) (:user req) (:id c) {:kind kind :value amount :reason reason})
+      (resp/created {:movement {:kind kind :value amount :reason reason}})
+      :else (no-register))))
+
+(defn closing
+  "GET /api/register/closing — conferência antes de fechar."
+  [req]
+  (if-let [c (opened req)]
+    (let [db (:db req)]
+      (resp/ok {:register c :reconciliation (reconciliation db c nil)
+                :pending_pix (repo/pending-pix db (:id c))
+                :movements (repo/movements db (:id c))}))
+    (no-register)))
+
+(defn close
+  "POST /api/register/closing {counted, note} — fecha o caixa; 409 com PIX
+  pendente ou sem caixa aberto."
+  [req]
+  (let [counted (d/normalize (get-in req [:input :counted]))
+        note (str/trim (str (get-in req [:input :note])))
+        t (session-terminal req)]
+    (cond
+      (nil? counted) (resp/invalid {:counted "Informe o dinheiro contado na gaveta, como 150,00."})
+      (nil? t) (no-register)
+      :else
+      (let [r (service/close! (:db req) (:user req) (:id t) counted note
+                               (:manager-email (:config req)))]
+        (case r
+          :no-register (no-register)
+          :pix-pending (resp/conflict "pix-pending" "Há vendas PIX pendentes: confirme ou cancele antes de fechar.")
+          (resp/created {:register {:id (:id r)}}))))))
+
+(defn summary
+  "GET /api/registers/:id — resumo de um caixa (aberto ou fechado)."
+  [req]
+  (if-let [c (some->> (id-param req) (repo/fetch (:db req)))]
+    (let [db (:db req)]
+      (resp/ok {:register c :reconciliation (reconciliation db c (:counted_cash c))
+                :movements (repo/movements db (:id c))
+                :sales (sales/recent db (:id c) 200)}))
+    (resp/not-found)))
+
+;; ------------------------------------------------------------ vendas
 
 (defn- with-sale
   [req f]
   (if-let [v (some->> (id-param req) (sales/fetch (:db req)))]
     (f v)
-    (resp/page req 404 "not-found" {} #(view-products/not-found (:user req)))))
+    (resp/not-found)))
 
 (defn- charge-pix
   "Payload \"copia e cola\" e QR Code de uma venda PIX pendente."
@@ -183,89 +201,39 @@
                               :value (:total v) :txid (:pix_txid v)})]
       {:copy_paste copy :qr (qrcode/generate copy) :receiver (:pix-name cfg) :key (:pix-key cfg)})))
 
+(defn- sale-body
+  [req v]
+  {:sale (-> v (assoc :receipt_cpf (documents/mask-cpf (:cpf v))) (dissoc :cpf))
+   :pix (charge-pix req v)
+   :can_cancel (service-sales/can-cancel? (:user req) v)})
+
 (defn show-sale
-  "GET /register/sales/:id — cupom da venda e, se PIX pendente, a cobrança."
+  "GET /api/sales/:id — cupom da venda e, se PIX pendente, a cobrança. O CPF
+  da nota sai mascarado."
   [req]
-  (with-sale req (fn [v]
-                   (let [data (with-message {:sale (-> v
-                                                         (assoc :method_name (get sale/method-names (:method v))
-                                                                :receipt_cpf (documents/mask-cpf (:cpf v)))
-                                                         (dissoc :cpf))
-                                              :pix (charge-pix req v)
-                                              :can_cancel (service-sales/can-cancel? (:user req) v)}
-                                             req)]
-                     (resp/page req 200 "sale" data #(view/sale (:user req) data))))))
+  (with-sale req #(resp/ok (sale-body req %))))
+
+(defn- conflict []
+  (resp/conflict "conflict" "A venda mudou enquanto você agia; confira e tente de novo."))
 
 (defn confirm-pix
-  "POST /register/sales/:id/pix — o atendente viu o PIX cair na conta."
+  "POST /api/sales/:id/pix-confirmation — o atendente viu o PIX cair na
+  conta."
   [req]
   (with-sale req (fn [v]
-                   (let [ok (service-sales/confirm-pix! (:db req) (:user req) v)]
-                     (resp/redirect (str "/register/sales/" (:id v) "?msg=" (if ok "pix-confirmed" "conflict")))))))
+                   (if (service-sales/confirm-pix! (:db req) (:user req) v)
+                     (resp/ok (sale-body req (sales/fetch (:db req) (:id v))))
+                     (conflict)))))
 
 (defn cancel
-  "POST /register/sales/:id/cancel (motivo) — devolve o estoque."
+  "POST /api/sales/:id/cancellation {reason} — devolve o estoque. Venda paga
+  só um admin cancela."
   [req]
   (with-sale
    req
    (fn [v]
-     (let [reason (let [m (str/trim (str (get-in req [:form :reason])))] (if (str/blank? m) "cancelada no balcão" m))]
+     (let [reason (let [m (str/trim (str (get-in req [:input :reason])))] (if (str/blank? m) "cancelada no balcão" m))]
        (case (service-sales/cancel! (:db req) (:user req) v reason)
-         :forbidden (resp/page req 403 "forbidden" {} #(view-products/forbidden (:user req)))
-         :cancelled (resp/redirect (str "/register/sales/" (:id v) "?msg=cancelled"))
-         (resp/redirect (str "/register/sales/" (:id v) "?msg=conflict")))))))
-
-(defn post
-  "POST /register/movements (kind withdrawal|deposit, value, reason)."
-  [req]
-  (let [{:keys [kind value reason]} (:form req)
-        value (d/normalize value)
-        reason (str/trim (str reason))
-        c (opened req)]
-    (cond
-      (nil? c) (resp/redirect "/register?msg=no-register")
-      (or (not (contains? service/movement-kinds kind)) (nil? value) (not (d/positive? value)) (str/blank? reason))
-      (resp/redirect "/register?msg=invalid-movement")
-      :else (let [ok (service/post! (:db req) (:user req) (:id c) {:kind kind :value value :reason reason})]
-              (resp/redirect (str "/register?msg=" (if ok kind "no-register")))))))
-
-(defn closing
-  "GET /register/closing — conferência antes de fechar."
-  [req]
-  (if-let [c (opened req)]
-    (let [db (:db req)
-          data (with-message {:register c :reconciliation (reconciliation db c nil)
-                               :pending_pix (repo/pending-pix db (:id c))
-                               :movements (repo/movements db (:id c))}
-                              req)]
-      (resp/page req 200 "register-closing" data #(view/closing (:user req) data)))
-    (resp/redirect "/register")))
-
-(defn close
-  "POST /register/close (counted, note)."
-  [req]
-  (let [counted (d/normalize (get-in req [:form :counted]))
-        note (str/trim (str (get-in req [:form :note])))
-        t (session-terminal req)]
-    (cond
-      (nil? counted) (resp/redirect "/register/closing?msg=invalid-count")
-      (nil? t) (resp/redirect "/register")
-      :else
-      (let [r (service/close! (:db req) (:user req) (:id t) counted note
-                               (:manager-email (:config req)))]
-        (case r
-          :no-register (resp/redirect "/register")
-          :pix-pending (resp/redirect "/register/closing?msg=pix-pending")
-          (resp/redirect (str "/register/" (:id r) "?msg=closed")))))))
-
-(defn summary
-  "GET /register/:id — resumo de um caixa (aberto ou fechado)."
-  [req]
-  (if-let [c (some->> (id-param req) (repo/fetch (:db req)))]
-    (let [db (:db req)
-          data (with-message {:register c :reconciliation (reconciliation db c (:counted_cash c))
-                               :movements (repo/movements db (:id c))
-                               :sales (sales/recent db (:id c) 200)}
-                              req)]
-      (resp/page req 200 "register-summary" data #(view/summary (:user req) data)))
-    (resp/page req 404 "not-found" {} #(view-products/not-found (:user req)))))
+         :forbidden (resp/error 403 "forbidden" "Cancelar venda paga exige um administrador.")
+         :cancelled (resp/ok (sale-body req (sales/fetch (:db req) (:id v))))
+         (conflict))))))

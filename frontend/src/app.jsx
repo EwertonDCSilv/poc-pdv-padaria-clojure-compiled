@@ -1,8 +1,35 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './app.css';
-import { Page, titleOf } from './pages.jsx';
-import { requestPage } from './api.js';
+import { api, onUnauthenticated, setCsrfToken } from './api.js';
+import { Link, loginPath, match, navigate, notify, safeNext, useLocation } from './router.js';
+import { Forbidden, NotFound, SessionContext, TitleContext } from './ui.jsx';
+import { Login, Order, Orders, Product, ProductEdit, ProductNew, Products, UserNew, Users } from './pages.jsx';
+import { Register, RegisterClosing, RegisterSummary, RegisterTerminal, Sale } from './register.jsx';
+import { Account, Audit, Dashboard, Reports } from './management.jsx';
+import { Preorder, PreorderNew, Preorders } from './preorders.jsx';
+import { Promotions } from './promotions.jsx';
+import { Stores } from './stores.jsx';
+
+// Telas do painel: [padrão, componente, só admin]. Literais antes de capturas.
+const ROUTES = [
+  ['/dashboard', Dashboard], ['/account', Account],
+  ['/register', Register], ['/register/terminal', RegisterTerminal], ['/register/closing', RegisterClosing],
+  ['/registers/:id', RegisterSummary], ['/sales/:id', Sale],
+  ['/products', Products], ['/products/new', ProductNew], ['/products/:id', Product], ['/products/:id/edit', ProductEdit],
+  ['/orders', Orders], ['/orders/:id', Order],
+  ['/preorders', Preorders], ['/preorders/new', PreorderNew], ['/preorders/:id', Preorder],
+  ['/reports', Reports, true], ['/audit', Audit, true], ['/stores', Stores, true], ['/promotions', Promotions, true],
+  ['/users', Users, true], ['/users/new', UserNew, true],
+];
+
+function resolve(pathname) {
+  for (const [pattern, component, adminOnly] of ROUTES) {
+    const params = match(pattern, pathname);
+    if (params) return { component, params, adminOnly: Boolean(adminOnly) };
+  }
+  return { component: NotFound, params: {}, adminOnly: false };
+}
 
 const paths = {
   bread: <><path d="M8 5a4 4 0 0 1 8 0 4 4 0 0 1 3 7v7H5v-7a4 4 0 0 1 3-7Z"/><path d="m9 10 1 3m4-3 1 3M5 16h14"/></>,
@@ -25,10 +52,10 @@ function Icon({ name, ...props }) {
 }
 
 function Brand() {
-  return <a className="brand" href="/dashboard"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">Ponto de venda</span></span></a>;
+  return <Link className="brand" to="/dashboard"><span className="brand-icon"><Icon name="bread" width="26" height="26"/></span><span>Padaria<span className="brand-caption">Ponto de venda</span></span></Link>;
 }
 
-function Sidebar({ user, open, busy }) {
+function Sidebar({ user, open, pathname, onLogout }) {
   const links = [['/dashboard', 'home', 'Painel'], ['/register', 'register', 'Caixa (PDV)'], ['/products', 'products', 'Produtos'], ['/preorders', 'cake', 'Encomendas'], ['/orders', 'orders', 'Pedidos iFood']];
   const groups = [
     ['Operação', links],
@@ -39,135 +66,93 @@ function Sidebar({ user, open, busy }) {
     <nav aria-label="Menu principal">{groups.map(([group, items]) => <section key={group} aria-label={group}>
       <p className="nav-label">{group}</p>
       {items.map(([href, icon, label]) => {
-        const active = location.pathname === href || location.pathname.startsWith(`${href}/`);
-        return <a key={href} href={href} className={`nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}><Icon name={icon}/>{label}</a>;
+        const active = pathname === href || pathname.startsWith(`${href}/`) || (href === '/register' && /^\/(registers|sales)\//.test(pathname));
+        return <Link key={href} to={href} className={`nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}><Icon name={icon}/>{label}</Link>;
       })}
     </section>)}</nav>
-    <div className="user-profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><a className="profile-link" href="/account" title="Minha conta"><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Administrador' : 'Atendente'} · minha conta</small></a><form method="post" action="/logout"><button className="icon-button" type="submit" aria-label="Sair da conta" title="Sair da conta" disabled={busy}><Icon name="logout"/></button></form></div>
+    <div className="user-profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><Link className="profile-link" to="/account" title="Minha conta"><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Administrador' : 'Atendente'} · minha conta</small></Link><button className="icon-button" type="button" aria-label="Sair da conta" title="Sair da conta" onClick={onLogout}><Icon name="logout"/></button></div>
   </aside>;
 }
 
-function App() {
-  const [page, setPage] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [open, setOpen] = useState(false);
-  const [version, setVersion] = useState(0);
-  const requestId = useRef(0);
-  const inFlight = useRef(false);
+function Flash({ flash }) {
+  if (!flash) return null;
+  return <p role={flash.kind === 'alert' ? 'alert' : 'status'} className={flash.kind === 'alert' ? 'alert' : 'flash'}>{flash.text} <button type="button" className="flash-close" aria-label="Fechar aviso" onClick={() => notify(null)}>×</button></p>;
+}
 
-  const load = useCallback(async (url, init = {}, historyMode = 'push') => {
-    const id = ++requestId.current;
-    inFlight.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await requestPage(url, init);
-      if (id !== requestId.current) return;
-      const destination = new URL(result.url);
-      const path = destination.pathname + destination.search;
-      if (init.method !== 'POST' || result.status < 400) {
-        if (historyMode === 'push' && path !== location.pathname + location.search) history.pushState(null, '', path);
-        else if (historyMode === 'replace' || path !== location.pathname + location.search) history.replaceState(null, '', path);
-      }
-      setPage(result.page);
-      setVersion(value => value + 1);
-      setOpen(false);
-      document.title = `${titleOf(result.page)} · Padaria`;
-      window.scrollTo(0, 0);
-    } catch (err) {
-      if (id === requestId.current) setError(err.message);
-    } finally {
-      if (id === requestId.current) {
-        inFlight.current = false;
-        setBusy(false);
-      }
-    }
+function App() {
+  const location = useLocation();
+  const [session, setSession] = useState(undefined); // undefined: carregando; null: sem sessão
+  const [options, setOptions] = useState(null);
+  const [fatal, setFatal] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const user = session?.user ?? null;
+
+  useEffect(() => {
+    onUnauthenticated(() => setSession(null));
+    api('/session')
+      .then(r => { setCsrfToken(r.data.csrf_token); setSession(r.data); })
+      .catch(err => (err.status === 401 ? setSession(null) : setFatal(err)));
   }, []);
 
   useEffect(() => {
-    load(location.href, {}, 'replace');
-    const back = () => load(location.href, {}, 'replace');
-    window.addEventListener('popstate', back);
-    return () => window.removeEventListener('popstate', back);
-  }, [load]);
+    if (!user) return;
+    api('/options').then(r => setOptions(r.data)).catch(err => { if (err.status !== 401) setFatal(err); });
+  }, [user?.id]);
 
+  // Sem sessão, qualquer tela leva ao login (com o destino legível); com
+  // sessão, o login e a raiz levam ao painel.
   useEffect(() => {
-    if (version) document.getElementById('page-content')?.focus({ preventScroll: true });
-  }, [version]);
+    if (session === undefined) return;
+    const { pathname, search } = location;
+    if (!session && pathname !== '/login') navigate(loginPath(pathname, search), { replace: true });
+    else if (session && pathname === '/login') navigate(safeNext(new URLSearchParams(search).get('next')), { replace: true });
+    else if (session && pathname === '/') navigate('/dashboard', { replace: true });
+  }, [session, location]);
 
+  useEffect(() => { setOpen(false); }, [location.key]);
+  useEffect(() => { if (title) document.title = `${title} · Padaria`; }, [title]);
   useEffect(() => {
-    if (!open) return;
-    const dismiss = event => {
-      if (event.key === 'Escape') setOpen(false);
-    };
+    if (!open) return undefined;
+    const dismiss = event => { if (event.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', dismiss);
     return () => window.removeEventListener('keydown', dismiss);
   }, [open]);
 
-  useEffect(() => {
-    const every = { orders: 5000, dashboard: 30000 }[page?.page];
-    if (!every) return;
-    const current = page.page;
-    const timer = window.setInterval(async () => {
-      if (inFlight.current || document.hidden) return;
-      const id = requestId.current;
-      try {
-        const result = await requestPage(location.href);
-        if (id === requestId.current && !inFlight.current) {
-          if (result.page.page === current) setPage(result.page);
-          else load(location.href, {}, 'replace');
-        }
-      } catch (err) {
-        if (id === requestId.current) setError(err.message);
-      }
-    }, every);
-    return () => window.clearInterval(timer);
-  }, [page?.page, load]);
+  const logout = useCallback(async () => {
+    try { await api('/session', { method: 'DELETE' }); } catch { /* a sessão some do mesmo jeito */ }
+    setCsrfToken(null);
+    setSession(null);
+    navigate('/login', { replace: true, flash: { text: 'Você saiu da conta.', kind: 'ok' } });
+  }, []);
 
-  function navigate(event) {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest('a');
-    if (!link || link.target || link.hasAttribute('download')) return;
-    const url = new URL(link.href);
-    if (url.origin !== location.origin || url.hash) return;
-    event.preventDefault();
-    if (!inFlight.current) load(url.href);
+  const context = useMemo(() => ({ user, options: options ?? {}, setSession }), [user, options]);
+
+  if (fatal) return <main className="page-wrap"><p role="alert" className="alert">{fatal.message} <button type="button" className="btn sec" onClick={() => window.location.reload()}>Recarregar</button></p></main>;
+  if (session === undefined) return <main className="page-wrap"><p role="status" className="empty-state">Carregando painel…</p></main>;
+
+  if (!user) {
+    return <SessionContext.Provider value={context}><TitleContext.Provider value={setTitle}><div className="login-layout">
+      <section className="login-story"><Brand/><div className="login-context"><h1>Painel da padaria</h1><p>Caixa, estoque e encomendas.</p></div></section>
+      <section className="login-panel"><div className="login-card"><main id="page-content" tabIndex={-1}><Flash flash={location.flash}/>{location.pathname === '/login' && <Login key={location.key}/>}</main></div></section>
+    </div></TitleContext.Provider></SessionContext.Provider>;
   }
 
-  function submit(event) {
-    event.preventDefault();
-    if (inFlight.current) return;
-    const form = event.target;
-    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
-    const url = new URL(form.action);
-    const fields = new URLSearchParams(new FormData(form));
-    if (form.method.toLowerCase() === 'get') {
-      url.search = fields.toString();
-      load(url.href);
-    } else {
-      load(url.href, { method: 'POST', body: fields });
-    }
-  }
+  if (!options) return <main className="page-wrap"><p role="status" className="empty-state">Carregando painel…</p></main>;
 
-  const notice = error && <p role="alert" className="alert">{error} <button type="button" className="btn sec" onClick={() => load(location.href, {}, 'replace')}>Recarregar</button></p>;
-  const content = <main id="page-content" tabIndex={-1} aria-busy={busy}>{notice}{page ? <fieldset className="page-fields" disabled={busy} key={version}><Page page={page}/></fieldset> : <p role="status">Carregando painel…</p>}</main>;
-  const user = page?.user && { name: page.user.name, role: page.user.role, place: page.user.terminal ? `${page.user.store} · ${page.user.terminal}` : page.user.current_store };
+  const route = resolve(location.pathname);
+  const Page = route.adminOnly && user.role !== 'admin' ? Forbidden : route.component;
+  const place = user.terminal ? `${user.store} · ${user.terminal}` : user.current_store;
 
-  if (!user) return <div className="login-layout" onClick={navigate} onSubmit={submit}>
-    <section className="login-story"><Brand/><div className="login-context"><h1>Painel da padaria</h1><p>Caixa, estoque e encomendas.</p></div></section>
-    <section className="login-panel"><div className="login-card">{content}</div></section>
-  </div>;
-
-  return <div className="app-layout" onClick={navigate} onSubmit={submit}>
+  return <SessionContext.Provider value={context}><TitleContext.Provider value={setTitle}><div className="app-layout">
     <a className="skip-link" href="#page-content">Pular para o conteúdo</a>
     {open && <button type="button" className="nav-backdrop" aria-label="Fechar menu lateral" onClick={() => setOpen(false)}/>}
-    <Sidebar user={user} open={open} busy={busy}/>
+    <Sidebar user={user} open={open} pathname={location.pathname} onLogout={logout}/>
     <div className="workspace">
-      <header className="topbar"><div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}><Icon name="menu"/></button><strong>{titleOf(page)}</strong></div>{user.place && <span className="workspace-label"><Icon name="store" width="16" height="16"/>{user.place}</span>}</header>
-      <div className="page-wrap">{content}</div>
+      <header className="topbar"><div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}><Icon name="menu"/></button><strong>{title}</strong></div>{place && <span className="workspace-label"><Icon name="store" width="16" height="16"/>{place}</span>}</header>
+      <div className="page-wrap"><main id="page-content" tabIndex={-1}><Flash flash={location.flash}/><Page key={location.key} params={route.params}/></main></div>
     </div>
-  </div>;
+  </div></TitleContext.Provider></SessionContext.Provider>;
 }
 
 createRoot(document.getElementById('app')).render(<App/>);

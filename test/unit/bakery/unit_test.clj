@@ -5,7 +5,7 @@
 ;; Sem System/exit nativo, falhas viram uma exceção não capturada (código 1).
 (ns bakery.unit-test
   (:require [bakery.infra.cache-test :as cache-test]
-            [bakery.controller.users-test :as controller-users-test]
+            [bakery.controller.session-test :as controller-session-test]
             [bakery.db.migrations-test :as db-migrations-test]
             [bakery.util.money-test :as money-test]
             [bakery.util.documents-test :as documents-test]
@@ -33,12 +33,10 @@
             [bakery.services.ifood-test :as services-ifood-test]
             [bakery.services.sales-test :as services-sales-test]
             [bakery.observability.trace-test :as trace-test]
-            [bakery.view.register-test :as view-register-test]
-            [bakery.view.products-test :as view-products-test]
             [bakery.test-support :refer [finish]]))
 
 (cache-test/run-tests)
-(controller-users-test/run-tests)
+(controller-session-test/run-tests)
 (db-migrations-test/run-tests)
 (money-test/run-tests)
 (documents-test/run-tests)
@@ -66,8 +64,6 @@
 (services-ifood-test/run-tests)
 (services-sales-test/run-tests)
 (trace-test/run-tests)
-(view-register-test/run-tests)
-(view-products-test/run-tests)
 
 (let [failures (finish)]
   (when (pos? failures)
